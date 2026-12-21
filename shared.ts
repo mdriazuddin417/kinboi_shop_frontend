@@ -1,0 +1,34 @@
+export type OptionRow = {
+  attributes?:{name:string;value:string}[];
+  kind: string;
+  color: string;
+  size: string;
+  image: string;
+  stock: number;
+};
+export type Product = {
+  id: string;
+  name: string;
+  category: string;
+  brand?: string;
+  source_item?:string;
+  image: string;
+  price: number;
+  original: number;
+  stock: number;
+  description: string;
+  details?: string;
+  options?: OptionRow[];
+  variants?: string;
+  featured: boolean;
+  active: boolean;
+};
+export const transitions: Record<string, string[]> = {
+  Pending: ["Confirmed", "Cancelled"],
+  Confirmed: ["Shipped", "Cancelled"],
+  Shipped: ["Delivered", "Returned"],
+  Delivered: ["Return requested", "Returned"],
+  "Return requested": ["Returned", "Delivered"],
+  Returned: [],
+  Cancelled: [],
+};

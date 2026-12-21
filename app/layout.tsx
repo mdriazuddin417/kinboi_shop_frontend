@@ -1,0 +1,21 @@
+import { indexable } from "./data";
+import "./style.css";
+export const metadata = {
+  robots: { index: indexable, follow: indexable },
+  title: "Kinboi | Gadgets Bangladesh",
+  description:
+    "Shop audio, wearables, power and everyday tech with cash on delivery across Bangladesh.",
+};
+export default function Layout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <body>{children}</body>
+    </html>
+  );
+}
+export const viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#101c34",
+};

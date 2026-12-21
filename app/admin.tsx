@@ -1,0 +1,547 @@
+import {
+  ProductDetails,
+  ProductFilters,
+  matches,
+  allFilters,
+} from "./product-tools";
+import { ConfirmAction } from "./confirm-action";
+import { ProductOptions, CategoryPicker } from "./options";
+import {
+  LayoutDashboard,
+  ShoppingBag,
+  Package,
+  Shapes,
+  TicketPercent,
+  Users,
+  Star,
+  MessagesSquare,
+  Settings,
+  RefreshCw,
+  Store,
+  Wallet,
+  Clock,
+  PackageX,
+} from "lucide-react";
+import { useState, useEffect } from "react";
+import { Field, Form, Receipt, api, money } from "./ui";
+import { transitions } from "../shared";
+const defaults: any = {
+  products: {
+    name: "",
+    category: "",
+    brand: "Kinboi",
+    description: "",
+    details: "",
+    variants: "",
+    price: 1,
+    original: 0,
+    stock: 0,
+    image: "",
+    active: true,
+    featured: false,
+  },
+  categories: { name: "" },
+  coupons: { code: "", percent: 10, minimum: 0, active: true },
+};
+const labels: any = {
+  original: "List price (0 for none)",
+  image: "Image URL or catalog path",
+  inside: "Delivery inside Dhaka",
+  outside: "Delivery outside Dhaka",
+  contact: "Support mobile",
+  headline: "Hero headline",
+  details: "Product details (paragraphs)",
+  variants: "Options (one per line, e.g. Black|/products/6.webp)",
+  subtitle: "Hero description",
+  minimum: "Minimum spend",
+};
+function download(rows: any[]) {
+  const keys = [
+    "id",
+    "date",
+    "name",
+    "phone",
+    "address",
+    "status",
+    "subtotal",
+    "shipping",
+    "discount",
+    "total",
+    "paid",
+  ];
+  const csv = [keys, ...rows.map((r) => keys.map((k) => r[k]))]
+    .map((row) =>
+      row
+        .map(
+          (x) =>
+            '"' +
+            String(x)
+              .replace(/^[\s=+@-]/, "'$&")
+              .replaceAll('"', '""') +
+            '"',
+        )
+        .join(","),
+    )
+    .join("\r\n");
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(
+    new Blob(["\ufeff" + csv], { type: "text/csv" }),
+  );
+  link.download = "orders.csv";
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+export default function Admin({ db, reload, notify, online }: any) {
+  const [filters, changeFilters] = useState(allFilters);
+  const [g, tab] = useState("overview"),
+    [selected, edit] = useState<any>(null),
+    [query, search] = useState(""),
+    [filter, setFilter] = useState("");
+  useEffect(() => {
+    const label =
+      g === "users"
+        ? "Customers"
+        : g === "overview"
+          ? "Admin dashboard"
+          : g[0].toUpperCase() + g.slice(1);
+    document.title =
+      (selected?.name || selected?.id || "") +
+      (selected ? " · " : "") +
+      label +
+      " | " +
+      db.settings.brand +
+      ".shop";
+  }, [g, selected, db]);
+  const orders: any[] = db.orders,
+    low = db.products.filter((p: any) => p.stock <= 5);
+  const rows = (db[g] instanceof Array ? db[g] : []).filter(
+    (x: any) =>
+      (g !== "products" || matches(x, filters)) &&
+      (!filter || x.status === filter) &&
+      JSON.stringify(x).toLowerCase().includes(query.toLowerCase()),
+  );
+  const active =
+    g === "settings"
+      ? db.settings
+      : g === "orders" && selected
+        ? orders.find((o) => o.id === selected.id) || selected
+        : selected;
+  const mutate = async (action: string, data: any) => {
+    await api(action, { group: g, ...data });
+    await reload();
+    edit(null);
+    notify("Changes saved");
+  };
+  const run = (action: string, id: string) =>
+    mutate(action, { id }).catch((e) => notify(e.message));
+  function go(k: string) {
+    changeFilters(allFilters);
+    tab(k);
+    edit(null);
+    search("");
+    setFilter("");
+  }
+  const tabs: any = {
+    overview: LayoutDashboard,
+    orders: ShoppingBag,
+    products: Package,
+    categories: Shapes,
+    coupons: TicketPercent,
+    users: Users,
+    reviews: Star,
+    tickets: MessagesSquare,
+    settings: Settings,
+  };
+  return (
+    <section className="manage">
+      <aside className="rail print:hidden">
+        <b>Store manager</b>
+        <div className="admin-tabs">
+          {Object.entries(tabs).map(([k, Icon]: any) => (
+            <button
+              key={k}
+              className={g === k ? "selected" : ""}
+              onClick={() => go(k)}
+            >
+              <Icon size={18} />
+              {k === "users" ? "Customers" : k}
+              {k === "orders" && orders.some((o) => o.status === "Pending") && (
+                <span>
+                  {orders.filter((o) => o.status === "Pending").length}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      </aside>
+      <div className="min-w-0 space-y-5">
+        <div className="row adminHead print:hidden">
+          <div>
+            <h1>
+              {g === "users"
+                ? "Customers"
+                : g === "overview"
+                  ? "Store overview"
+                  : g}
+            </h1>
+            <small className={online ? "text-emerald-700" : "text-amber-700"}>
+              {online ? "● Live · updates every 2s" : "Reconnecting…"}
+            </small>
+          </div>
+          <div className="flex gap-2">
+            <button
+              className="secondary"
+              aria-label="Refresh"
+              onClick={() => reload().catch((e: any) => notify(e.message))}
+            >
+              <RefreshCw size={17} />
+            </button>
+            <a
+              className="primary"
+              href="/products?sort=newest"
+              target="_blank"
+              rel="noopener"
+            >
+              <Store size={17} />
+              View shop
+            </a>
+          </div>
+        </div>
+        {g === "overview" ? (
+          <>
+            <div className="metrics">
+              {Object.entries({
+                "Paid deliveries": money(
+                  orders
+                    .filter((o) => o.status === "Delivered" && o.paid)
+                    .reduce((n, o) => n + o.total, 0),
+                ),
+                Orders: orders.length,
+                Pending: orders.filter((o) => o.status === "Pending").length,
+                "Low stock": low.length,
+              }).map(([k, v], ix) => {
+                const Icon = [Wallet, ShoppingBag, Clock, PackageX][ix];
+                return (
+                  <div className="panel" key={k}>
+                    <Icon size={21} />
+                    {k}
+                    <h1>{String(v)}</h1>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="grid md:grid-cols-2 gap-5">
+              <div className="panel space-y-3">
+                <h2>Order breakdown</h2>
+                {Object.keys(transitions).map((k) => {
+                  const n = orders.filter((o) => o.status === k).length;
+                  return (
+                    <div key={k}>
+                      <div className="row">
+                        {k}
+                        <b>{n}</b>
+                      </div>
+                      <div className="bg-slate-100 rounded h-2">
+                        <div
+                          className="bg-orange-500 h-2 rounded"
+                          style={{
+                            width: (100 * n) / (orders.length || 1) + "%",
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="panel space-y-4">
+                <h2>Restock soon</h2>
+                {!low.length && <p>Stock levels look good.</p>}
+                {low.map((p: any) => (
+                  <button
+                    className="row w-full"
+                    key={p.id}
+                    onClick={() => {
+                      go("products");
+                      edit(p);
+                    }}
+                  >
+                    {p.name}
+                    <b>{p.stock} left</b>
+                  </button>
+                ))}
+                <h2>Recent orders</h2>
+                {!orders.length && <p>No orders yet.</p>}
+                {orders.slice(0, 5).map((o) => (
+                  <button
+                    key={o.id}
+                    className="row w-full"
+                    onClick={() => {
+                      go("orders");
+                      edit(o);
+                    }}
+                  >
+                    {o.id}
+                    <b>{money(o.total)}</b>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </>
+        ) : active ? (
+          <>
+            {g !== "settings" && (
+              <button className="print:hidden" onClick={() => edit(null)}>
+                ← Back to list
+              </button>
+            )}
+            {g === "orders" ? (
+              <Receipt
+                order={active}
+                admin
+                update={async (status: string) => {
+                  try {
+                    edit(await api("status", { id: active.id, status }));
+                    await reload();
+                  } catch (e) {
+                    notify((e as Error).message);
+                  }
+                }}
+              />
+            ) : (
+              <div className="panel max-w-2xl">
+                <Form
+                  key={g + active.id}
+                  label="Save changes"
+                  onSave={async (values) => {
+                    const data: any = {};
+                    for (const [k, v] of Object.entries(active))
+                      if (k !== "id")
+                        data[k] =
+                          typeof v === "boolean"
+                            ? !!values[k]
+                            : typeof v === "number"
+                              ? Number(values[k])
+                              : values[k];
+                    if (g === "products") {
+                      if (values.optionError)
+                        throw new Error(values.optionError);
+                      data.options = JSON.parse(values.options || "[]");
+                      data.variants = values.variants || "";
+                      data.stock = Number(values.stock);
+                      data.source_item = values.source_item.trim();
+                    }
+                    await mutate("save", {
+                      createCategory:
+                        g === "products" && values.createCategory === "yes",
+                      id: active.id,
+                      data,
+                      previous: active,
+                    });
+                  }}
+                >
+                  {Object.entries(active).map(([k, v]) =>
+                    g === "products" && k === "description" ? (
+                      <div key="description" className="grid gap-4">
+                        <label>
+                          Source item (optional)
+                          <input
+                            type="text"
+                            name="source_item"
+                            maxLength={2048}
+                            defaultValue={active.source_item || ""}
+                            placeholder="Supplier link, item code or reference"
+                          />
+                          <small className="block mt-1">
+                            Visible to admins only
+                          </small>
+                        </label>
+                        <Field
+                          name="description"
+                          label="Description"
+                          value={v}
+                          type="textarea"
+                        />
+                      </div>
+                    ) : g === "products" && k === "category" ? (
+                      <CategoryPicker
+                        key="category"
+                        categories={db.categories}
+                        value={active.category}
+                      />
+                    ) : g === "products" && k === "stock" ? (
+                      <ProductOptions key="options" item={active} />
+                    ) : ["id", "variants", "options", "source_item"].includes(
+                        k,
+                      ) ? null : typeof v === "boolean" ? (
+                      <label key={k}>
+                        <input type="checkbox" name={k} defaultChecked={v} />{" "}
+                        {k}
+                      </label>
+                    ) : (
+                      <Field
+                        key={k}
+                        name={k}
+                        optional={k === "details" || k === "variants"}
+                        label={labels[k] || k.replace(/[A-Z]/g, " $&")}
+                        value={v}
+                        type={
+                          typeof v === "number"
+                            ? "number"
+                            : [
+                                  "description",
+                                  "details",
+                                  "variants",
+                                  "returns",
+                                  "privacy",
+                                ].includes(k)
+                              ? "textarea"
+                              : "text"
+                        }
+                        options={
+                          k === "category"
+                            ? db.categories.map((c: any) => c.name)
+                            : k.endsWith("Product")
+                              ? db.products.map((p: any) => p.id)
+                              : undefined
+                        }
+                      />
+                    ),
+                  )}
+                </Form>
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <div className="flex gap-3 flex-wrap">
+              <input
+                className="flex-1"
+                placeholder={"Search " + g}
+                value={query}
+                onChange={(e) => search(e.target.value)}
+              />
+              {defaults[g] && (
+                <button className="primary" onClick={() => edit(defaults[g])}>
+                  + Add new
+                </button>
+              )}
+              {g === "orders" && (
+                <>
+                  <select
+                    value={filter}
+                    onChange={(e) => setFilter(e.target.value)}
+                  >
+                    <option value="">All statuses</option>
+                    {Object.keys(transitions).map((k) => (
+                      <option key={k}>{k}</option>
+                    ))}
+                  </select>
+                  <button className="secondary" onClick={() => download(rows)}>
+                    Export CSV
+                  </button>
+                </>
+              )}
+            </div>
+            {g === "products" && (
+              <ProductFilters
+                products={db.products}
+                count={rows.length}
+                value={filters}
+                onChange={changeFilters}
+                reset={() => {
+                  changeFilters(allFilters);
+                  search("");
+                }}
+              />
+            )}
+            <div className="panel divide-y">
+              {!rows.length && "No records found."}
+              {rows.map((r: any) => (
+                <div
+                  key={r.id}
+                  className={
+                    "row py-3 flex-wrap " +
+                    (g === "products" ? "productEntry" : "")
+                  }
+                >
+                  {r.image && (
+                    <img
+                      className="w-12 h-12 object-contain"
+                      src={r.image}
+                      alt=""
+                    />
+                  )}
+                  <div className="flex-1 min-w-40 break-words">
+                    <b>
+                      {g === "orders" ? r.id + " · " : ""}
+                      {r.name || r.code}
+                    </b>
+                    <p>
+                      {r.phone} {r.status} {r.text}{" "}
+                      {r.rating &&
+                        r.rating +
+                          "★ · " +
+                          db.products.find((p: any) => p.id === r.product)
+                            ?.name}
+                      {r.price &&
+                        r.id +
+                          " · " +
+                          money(r.price) +
+                          " · " +
+                          r.stock +
+                          " in stock"}{" "}
+                      {r.percent && r.percent + "% off"}{" "}
+                      {r.active === false && "Hidden"}{" "}
+                      {r.total && money(r.total)} {r.admin && "Admin"}
+                    </p>
+                  </div>
+                  {g === "products" && (
+                    <ProductDetails item={r} edit={() => edit(r)} />
+                  )}
+                  {(defaults[g] || g === "orders") && (
+                    <button className="secondary" onClick={() => edit(r)}>
+                      {g === "orders" ? "Manage" : "Edit"}
+                    </button>
+                  )}
+                  {defaults[g] ? (
+                    <ConfirmAction
+                      className="text-red-600"
+                      danger
+                      title="Delete this entry?"
+                      description={
+                        <>
+                          This will permanently delete{" "}
+                          <b>{r.name || r.code || r.id}</b>.
+                        </>
+                      }
+                      action="Delete"
+                      onAccept={() => run("delete", r.id)}
+                    >
+                      Delete
+                    </ConfirmAction>
+                  ) : (
+                    !r.admin && (
+                      <button
+                        className="secondary"
+                        onClick={() => run("toggle", r.id)}
+                      >
+                        {
+                          {
+                            users: r.blocked ? "Unblock" : "Block",
+                            tickets: r.resolved ? "Reopen" : "Resolve",
+                            orders: r.paid ? "Mark unpaid" : "Mark paid",
+                            reviews: r.approved ? "Hide" : "Approve",
+                          }[g]
+                        }
+                      </button>
+                    )
+                  )}
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
