@@ -49,10 +49,10 @@ export function pageTitle(route: string, db: any, bn = false) {
 export function productSEO(db: any, p: Product, origin: string) {
   const url = origin + productPath(p),
     image = new URL(p.image, origin).href;
-  const title = pageTitle("product/" + p.id, db);
+  const title = p.seoTitle || pageTitle("product/" + p.id, db);
   const stock = p.stock > 0 ? "InStock" : "OutOfStock";
   const summary = (p.details||p.description).replace(/\s+/g, " ").trim();
-  const description = (
+  const generatedDescription = (
     p.name +
     " in Bangladesh · ৳" +
     p.price.toLocaleString("en-US") +
@@ -61,24 +61,40 @@ export function productSEO(db: any, p: Product, origin: string) {
     ". " +
     summary
   ).slice(0, 165);
+  const description = p.seoDescription || generatedDescription;
+  const productSchema = {
+      "@type": "Product",
+      name: p.name,
+      sku: p.id,
+      image: [image],
+      description: summary,
+      category: p.category,
+      url,
+      ...(p.brand ? { brand: { "@type": "Brand", name: p.brand } } : {}),
+      offers: {
+        "@type": "Offer",
+        url,
+        priceCurrency: "BDT",
+        price: p.price,
+        availability: "https://schema.org/" + stock,
+        seller: { "@type": "Organization", name: storeName(db) },
+      },
+    };
   const schema = {
     "@context": "https://schema.org",
-    "@type": "Product",
-    name: p.name,
-    sku: p.id,
-    image: [image],
-    description: summary,
-    category: p.category,
-    url,
-    ...(p.brand ? { brand: { "@type": "Brand", name: p.brand } } : {}),
-    offers: {
-      "@type": "Offer",
-      url,
-      priceCurrency: "BDT",
-      price: p.price,
-      availability: "https://schema.org/" + stock,
-      seller: { "@type": "Organization", name: storeName(db) },
-    },
+    "@graph": [
+      productSchema,
+      ...(p.faqs?.length
+        ? [{
+            "@type": "FAQPage",
+            mainEntity: p.faqs.map(({ question, answer }) => ({
+              "@type": "Question",
+              name: question,
+              acceptedAnswer: { "@type": "Answer", text: answer },
+            })),
+          }]
+        : []),
+    ],
   };
   return { title, url, image, description, schema };
 }

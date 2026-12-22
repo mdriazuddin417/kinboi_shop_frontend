@@ -1,19 +1,19 @@
-import { ConfirmAction } from "./confirm-action";
 import {
-  Banknote,
-  MapPin,
-  ShoppingBag,
-  ExternalLink,
-  Copy,
-  Check,
-  Truck,
-  PackageCheck,
-  CircleCheck,
-  Clock3,
-  Printer,
+    Banknote,
+    Check,
+    CircleCheck,
+    Clock3,
+    Copy,
+    ExternalLink,
+    MapPin,
+    PackageCheck,
+    Printer,
+    ShoppingBag,
+    Truck,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { transitions } from "../shared";
+import { ConfirmAction } from "./confirm-action";
 export const money = (n: number) => "৳" + n.toLocaleString("en-US");
 export async function api(action?: string, data: any = {}) {
   const r = await fetch("/api", {
@@ -111,7 +111,13 @@ export function Field({
     </label>
   );
 }
-export function Receipt({ order: o, admin = false, update, bn = false }: any) {
+export function Receipt({
+  order: o,
+  admin = false,
+  products = [],
+  update,
+  bn = false,
+}: any) {
   const t = (a: string, b: string) => (bn ? b : a);
   const states: Record<string, string> = {
     Pending: "অপেক্ষমাণ",
@@ -226,24 +232,51 @@ export function Receipt({ order: o, admin = false, update, bn = false }: any) {
             {t("Order summary", "অর্ডারের বিবরণ")}
           </h3>
           {o.items.map((i: any) => (
-            <div className="receiptLine" key={i.id + "|" + i.variant}>
-              <img
-                src={i.image}
-                alt=""
-                onError={(event) => {
-                  // An older receipt can reference a retired product photo.
-                  if (event.currentTarget.getAttribute("src") !== "/icon.png")
-                    event.currentTarget.src = "/icon.png";
-                }}
-              />
-              <div>
-                {i.name}
-                <small>
-                  {price(i.price)} × {num(i.qty)}
-                </small>
-              </div>
-              <b>{price(i.price * i.qty)}</b>
-            </div>
+            (() => {
+              const sourceItem = admin
+                ? products.find((product: any) => product.id === i.id)?.source_item
+                : undefined;
+              let sourceUrl: string | undefined;
+              try {
+                const parsed = new URL(sourceItem);
+                if (parsed.protocol === "https:" && !parsed.username && !parsed.password) {
+                  sourceUrl = parsed.href;
+                }
+              } catch {
+                // Products without an HTTPS supplier URL have no source link.
+              }
+              return (
+                <div className="receiptLine" key={i.id + "|" + i.variant}>
+                  <img
+                    src={i.image}
+                    alt=""
+                    onError={(event) => {
+                      // An older receipt can reference a retired product photo.
+                      if (event.currentTarget.getAttribute("src") !== "/icon.png")
+                        event.currentTarget.src = "/icon.png";
+                    }}
+                  />
+                  <div>
+                    {i.name}
+                    <small>
+                      {price(i.price)} × {num(i.qty)}
+                    </small>
+                    {sourceUrl && (
+                      <a
+                        className="link inline-flex items-center gap-1 print:hidden"
+                        href={sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        {t("Product source", "পণ্যের উৎস")}
+                        <ExternalLink size={12} />
+                      </a>
+                    )}
+                  </div>
+                  <b>{price(i.price * i.qty)}</b>
+                </div>
+              );
+            })()
           ))}
           <div className="pair">
             {t("Subtotal", "পণ্যের দাম")}

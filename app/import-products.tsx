@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   Calculator,
@@ -9,11 +8,14 @@ import {
   ExternalLink,
   Loader2,
   RefreshCw,
+  SearchCheck,
+  Sparkles,
   Trash2,
   XCircle,
 } from "lucide-react";
-import { api, money } from "./ui";
+import { useEffect, useState } from "react";
 import { CpsCalculatorModal } from "./cps-calculator";
+import { api, money } from "./ui";
 
 type PricingRule = {
   type: "percentage" | "fixed" | "manual";
@@ -83,7 +85,7 @@ type ImportJob = {
   id: string;
   createdAt: number;
   updatedAt: number;
-  mode: "single" | "bulk" | "category";
+  mode: "single" | "bulk" | "category" | "trending";
   input: string;
   limit: number;
   pricing: PricingRule & { categoryRules?: Record<string, PricingRule> };
@@ -124,6 +126,9 @@ const defaultOptions: ImportOptions = {
   markFeatured: true,
 };
 
+const TRENDING_PRODUCTS_URL =
+  "https://resellkori.com/best-trendy-products-to-resell/";
+
 function calcPrice(
   buyPrice: number | null,
   category: string,
@@ -163,7 +168,7 @@ export function ImportProducts({
   reload: () => Promise<void>;
   notify: (msg: string) => void;
 }) {
-  const [mode, setMode] = useState<"single" | "bulk" | "category">("category");
+  const [mode, setMode] = useState<"single" | "bulk" | "category" | "trending">("category");
   const [input, setInput] = useState("");
   const [limit, setLimit] = useState(20);
   const [profitType, setProfitType] = useState<PricingRule["type"]>("percentage");
@@ -189,6 +194,7 @@ export function ImportProducts({
   const [applyStockReduction, setApplyStockReduction] = useState(false);
   const [syncResult, setSyncResult] = useState<SyncResult | null>(null);
   const [cpsItemId, setCpsItemId] = useState<string | null>(null);
+  const [preparingSeo, setPreparingSeo] = useState(false);
 
   function hydrateEdits(job: ImportJob) {
     const next: Record<string, EditedItem> = {};
@@ -404,6 +410,28 @@ export function ImportProducts({
     }
   }
 
+  async function handlePrepareSeoAeo() {
+    setPreparingSeo(true);
+    try {
+      const result = await api("importSeoAeo", {});
+      await reload();
+      notify(
+        `SEO/AEO prepared for ${result.updated} imported products; ${result.active} are published.`,
+      );
+    } catch (err) {
+      notify((err as Error).message);
+    } finally {
+      setPreparingSeo(false);
+    }
+  }
+
+  function openGoogleIndexing() {
+    const host = window.location.hostname.replace(/^www\./, "");
+    const property = `sc-domain:${host}`;
+    const url = `https://search.google.com/search-console/sitemaps?resource_id=${encodeURIComponent(property)}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+
   const readyItems = (activeJob?.items ?? []).filter(
     (i) => i.status !== "imported" && i.preview,
   );
@@ -452,15 +480,26 @@ export function ImportProducts({
             Import Type
             <select
               value={mode}
-              onChange={(e) => setMode(e.target.value as typeof mode)}
+              onChange={(e) => {
+                const nextMode = e.target.value as typeof mode;
+                setMode(nextMode);
+                setInput((current) =>
+                  nextMode === "trending"
+                    ? TRENDING_PRODUCTS_URL
+                    : current === TRENDING_PRODUCTS_URL
+                      ? ""
+                      : current,
+                );
+              }}
             >
               <option value="single">Single Product URL</option>
               <option value="bulk">Bulk URLs (multiple lines)</option>
               <option value="category">Category Import</option>
+              <option value="trending">Fetch Trend Products</option>
             </select>
           </label>
           <label className="grid gap-1 text-sm font-medium">
-            Import Limit (1–100)
+            Quantity (1–100)
             <input
               type="number"
               min={1}
@@ -472,32 +511,46 @@ export function ImportProducts({
           </label>
         </div>
 
-        <label className="grid gap-1 text-sm font-medium">
-          {mode === "single"
-            ? "ResellKori Product URL"
-            : mode === "category"
-              ? "ResellKori Category URL"
-              : "Product URLs (one per line)"}
-          {mode === "bulk" ? (
-            <textarea
-              rows={4}
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder={"https://resellkori.com/product/example-one/\nhttps://resellkori.com/product/example-two/"}
-            />
-          ) : (
-            <input
-              type="url"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder={
-                mode === "category"
-                  ? "https://resellkori.com/product-category/electronics/"
-                  : "https://resellkori.com/product/example-product/"
-              }
-            />
-          )}
-        </label>
+        {mode === "trending" ? (
+          <div className="rounded-lg border border-orange-200 bg-orange-50 p-3 text-sm text-slate-700">
+            Fetch the latest products from ResellKori’s trend list: {" "}
+            <a
+              href={TRENDING_PRODUCTS_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-orange-700 underline"
+            >
+              Open trend products
+            </a>
+          </div>
+        ) : (
+          <label className="grid gap-1 text-sm font-medium">
+            {mode === "single"
+              ? "ResellKori Product URL"
+              : mode === "category"
+                ? "ResellKori Category URL"
+                : "Product URLs (one per line)"}
+            {mode === "bulk" ? (
+              <textarea
+                rows={4}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder={"https://resellkori.com/product/example-one/\nhttps://resellkori.com/product/example-two/"}
+              />
+            ) : (
+              <input
+                type="url"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder={
+                  mode === "category"
+                    ? "https://resellkori.com/product-category/electronics/"
+                    : "https://resellkori.com/product/example-product/"
+                }
+              />
+            )}
+          </label>
+        )}
 
         <div className="grid md:grid-cols-3 gap-4 items-end">
           <label className="grid gap-1 text-sm font-medium">
@@ -639,7 +692,13 @@ export function ImportProducts({
         <div className="flex gap-3 flex-wrap">
           <button type="submit" className="primary" disabled={fetching}>
             {fetching ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
-            {fetching ? "Fetching from ResellKori…" : "Fetch Products"}
+            {fetching
+              ? mode === "trending"
+                ? "Fetching trend products…"
+                : "Fetching from ResellKori…"
+              : mode === "trending"
+                ? "Fetch Trend Products"
+                : "Fetch Products"}
           </button>
         </div>
       </form>
@@ -967,6 +1026,40 @@ export function ImportProducts({
       )}
 
       <div className="panel space-y-3">
+        <div>
+          <h2>SEO / AEO &amp; Google</h2>
+          <p className="text-sm text-slate-500">
+            Prepare search metadata and factual product FAQs for imported ResellKori products. Google crawling is managed through your verified Search Console property; indexing and ranking are not guaranteed.
+          </p>
+        </div>
+        <div className="flex gap-3 flex-wrap">
+          <button
+            type="button"
+            className="primary"
+            disabled={preparingSeo || !statusMeta?.importedProductCount}
+            onClick={handlePrepareSeoAeo}
+          >
+            {preparingSeo ? (
+              <Loader2 size={16} className="animate-spin" />
+            ) : (
+              <Sparkles size={16} />
+            )}
+            {preparingSeo ? "Preparing…" : "Prepare SEO / AEO"}
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            onClick={openGoogleIndexing}
+          >
+            <SearchCheck size={16} /> Google Index / Sitemap
+          </button>
+        </div>
+        <p className="text-xs text-slate-500">
+          The Google button opens Search Console for this domain. Sign in with Google in that tab—no Google password or API key is stored here—then submit <span className="font-medium">/sitemap.xml</span> once. New active products are included in the sitemap automatically; drafts stay hidden. Google decides when to crawl and index them.
+        </p>
+      </div>
+
+      <div className="panel space-y-3">
         <div className="row flex-wrap">
           <div>
             <h2>Supplier Sync</h2>
@@ -1027,7 +1120,9 @@ export function ImportProducts({
             {jobs.map((job) => (
               <div key={job.id} className="row py-2.5 flex-wrap text-sm">
                 <div className="flex-1 min-w-44">
-                  <b className="capitalize">{job.mode}</b> · {job.status} ·{" "}
+                  <b className="capitalize">
+                    {job.mode === "trending" ? "Trend products" : job.mode}
+                  </b> · {job.status} ·{" "}
                   <span className="text-slate-500">
                     {new Date(job.createdAt).toLocaleString()}
                   </span>

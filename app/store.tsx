@@ -1,49 +1,44 @@
 "use client";
-import {Showcase,Contacts} from "./showcase";
-import QuickSearch,{searchProducts} from "./quick-search";
-import BrandLoader from "./loader";
-import { optionName, Selections } from "./options";
-import { usePageTitle, currentRoute } from "./navigation";
+import {
+    ArrowLeft,
+    ArrowRight,
+    CirclePlay,
+    Globe,
+    Heart,
+    House,
+    LayoutDashboard,
+    LayoutGrid,
+    Menu,
+    MessageCircle,
+    Minus,
+    Moon,
+    Package,
+    PackageCheck,
+    Phone,
+    Plus,
+    RotateCcw,
+    Search,
+    ShieldCheck,
+    ShoppingBag,
+    ShoppingCart,
+    Sun,
+    Tag,
+    Truck,
+    UserRound,
+    Zap
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { productPath } from "../seo";
-import { OrderFlow } from "./orders";
-import { useEffect, useState, useRef } from "react";
-import {
-  CirclePlay,
-  LayoutDashboard,
-  ArrowRight,
-  ShoppingBag,
-  Heart,
-  UserRound,
-  Search,
-  Truck,
-  PackageCheck,
-  ShieldCheck,
-  RotateCcw,
-  Headphones,
-  House,
-  ArrowLeft,
-  Minus,
-  Plus,
-  Trash2,
-  Zap,
-  LayoutGrid,
-  Phone,
-} from "lucide-react";
 import type { Product } from "../shared";
-import { api, money, Field, Form, Receipt } from "./ui";
-import { Catalog } from "./catalog";
-import {
-  ShoppingCart,
-  Package,
-  Tag,
-  Globe,
-  Menu,
-  Moon,
-  Sun,
-  MessageCircle,
-} from "lucide-react";
 import Admin from "./admin";
-import {go,navigate,listenForNavigation} from "./navigation";
+import { Catalog } from "./catalog";
+import BrandLoader from "./loader";
+import { currentRoute, go, listenForNavigation, navigate, usePageTitle } from "./navigation";
+import { optionName, Selections } from "./options";
+import { OrderFlow } from "./orders";
+import QuickSearch, { searchProducts } from "./quick-search";
+import { Contacts, Showcase } from "./showcase";
+import { api, Field, Form, money, Receipt } from "./ui";
 type Cart = Record<string, number>;
 const discount = (p: Product) =>
   p.original > p.price ? Math.round(100 - (100 * p.price) / p.original) : 0;
@@ -642,8 +637,21 @@ export default function Store({
                   p.name + " " + (choice?.[0] || "") + " × " + qty,
                 )
               }
+              onClick={(event) => {
+                event.preventDefault();
+                const productUrl = new URL(
+                  productPath(p),
+                  window.location.origin,
+                ).href;
+                const text = `${p.name} ${choice?.[0] || ""} × ${qty}\n${productUrl}`;
+                window.open(
+                  `https://wa.me/88${s.contact}?text=${encodeURIComponent(text)}`,
+                  "_blank",
+                  "noopener,noreferrer",
+                );
+              }}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
             >
               <MessageCircle size={18} />
               WhatsApp
@@ -651,7 +659,6 @@ export default function Store({
           </div>
           <div className="pdWish">
             {heart(p)}
-            <a href="#support">{tr("Ask a question", "প্রশ্ন করুন")}</a>
           </div>
           <div className="pdTrust">
             <span>
@@ -679,10 +686,25 @@ export default function Store({
         ))}
         <h3>{tr("Features", "বৈশিষ্ট্য")}</h3>
         <ul>
-          {p.description.split(/[•·]/).map((v, i) => (
-            <li key={i}>{v.trim()}</li>
-          ))}
+          {p.description
+            .split(/\n+|[•·]/)
+            .map((v) => v.trim())
+            .filter(Boolean)
+            .map((feature, i) => (
+              <li key={i}>{feature}</li>
+            ))}
         </ul>
+        {p.faqs?.length ? (
+          <div className="product-faq">
+            <h3>{tr("Common questions", "সাধারণ প্রশ্ন")}</h3>
+            {p.faqs.map((faq, i) => (
+              <details key={i}>
+                <summary>{faq.question}</summary>
+                <p>{faq.answer}</p>
+              </details>
+            ))}
+          </div>
+        ) : null}
       </section>
       <section className="panel pdCopy">
         <h2>

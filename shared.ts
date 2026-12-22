@@ -25,6 +25,9 @@ export type Product = {
   stock: number;
   description: string;
   details?: string;
+  seoTitle?: string;
+  seoDescription?: string;
+  faqs?: { question: string; answer: string }[];
   options?: OptionRow[];
   variants?: string;
   featured: boolean;

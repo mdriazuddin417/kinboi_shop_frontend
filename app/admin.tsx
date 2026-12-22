@@ -1,35 +1,35 @@
 import {
-  ProductDetails,
-  ProductFilters,
-  matches,
-  allFilters,
-} from "./product-tools";
-import { MediaEditor } from "./media-editor";
-import { ConfirmAction } from "./confirm-action";
-import { ProductOptions, CategoryPicker } from "./options";
-import { ImportProducts } from "./import-products";
-import { CpsCalculatorModal } from "./cps-calculator";
-import {
-  Calculator,
-  LayoutDashboard,
-  ShoppingBag,
-  Package,
-  Download,
-  Shapes,
-  TicketPercent,
-  Users,
-  Star,
-  MessagesSquare,
-  Settings,
-  RefreshCw,
-  Store,
-  Wallet,
-  Clock,
-  PackageX,
+    Calculator,
+    Clock,
+    Download,
+    LayoutDashboard,
+    MessagesSquare,
+    Package,
+    PackageX,
+    RefreshCw,
+    Settings,
+    Shapes,
+    ShoppingBag,
+    Star,
+    Store,
+    TicketPercent,
+    Users,
+    Wallet,
 } from "lucide-react";
-import { useState, useEffect } from "react";
-import { Field, Form, Receipt, api, money } from "./ui";
+import { useEffect, useState } from "react";
 import { transitions } from "../shared";
+import { ConfirmAction } from "./confirm-action";
+import { CpsCalculatorModal } from "./cps-calculator";
+import { ImportProducts } from "./import-products";
+import { MediaEditor } from "./media-editor";
+import { CategoryPicker, ProductOptions } from "./options";
+import {
+    ProductDetails,
+    ProductFilters,
+    allFilters,
+    matches,
+} from "./product-tools";
+import { Field, Form, Receipt, api, money } from "./ui";
 const defaults: any = {
   products: {
     name: "",
@@ -309,6 +309,7 @@ export default function Admin({ db, reload, notify, online }: any) {
               <Receipt
                 order={active}
                 admin
+                products={db.products}
                 update={async (status: string) => {
                   try {
                     edit(await api("status", { id: active.id, status }));
