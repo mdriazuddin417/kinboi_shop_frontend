@@ -1,6 +1,7 @@
-import { useRef, useId } from "react";
+import { useRef, useId, useState } from "react";
 import { Eye, X, SlidersHorizontal } from "lucide-react";
 import type { Product } from "../shared";
+import { MediaPreview } from "./media-editor";
 import { money } from "./ui";
 import { optionName } from "./options";
 export const allFilters = {
@@ -94,6 +95,7 @@ export function ProductDetails({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
+  const [open, setOpen] = useState(false);
   const close = () => ref.current?.close();
   const source = p.source_item;
   return (
@@ -102,7 +104,10 @@ export function ProductDetails({
         type="button"
         className="secondary"
         aria-haspopup="dialog"
-        onClick={() => ref.current?.showModal()}
+        onClick={() => {
+          setOpen(true);
+          ref.current?.showModal();
+        }}
       >
         <Eye size={16} />
         View details
@@ -111,6 +116,7 @@ export function ProductDetails({
         ref={ref}
         className="kbDialog itemDialog"
         aria-labelledby={id}
+        onClose={() => setOpen(false)}
         onClick={(e) => {
           if (e.target === e.currentTarget) close();
         }}
@@ -138,6 +144,15 @@ export function ProductDetails({
               {p.original > 0 && <del>{money(p.original)}</del>}
             </div>
           </div>
+          {open && !!p.media?.length && (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {p.media.map((item, index) => (
+                <div className="mediaPreview" key={item.url + index}>
+                  <MediaPreview item={item} label={p.name + " " + (index + 1)} />
+                </div>
+              ))}
+            </div>
+          )}
           <dl>
             {[
               ["Category", p.category],

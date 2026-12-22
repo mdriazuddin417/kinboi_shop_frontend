@@ -4,12 +4,17 @@ import {
   matches,
   allFilters,
 } from "./product-tools";
+import { MediaEditor } from "./media-editor";
 import { ConfirmAction } from "./confirm-action";
 import { ProductOptions, CategoryPicker } from "./options";
+import { ImportProducts } from "./import-products";
+import { CpsCalculatorModal } from "./cps-calculator";
 import {
+  Calculator,
   LayoutDashboard,
   ShoppingBag,
   Package,
+  Download,
   Shapes,
   TicketPercent,
   Users,
@@ -45,7 +50,6 @@ const defaults: any = {
 };
 const labels: any = {
   original: "List price (0 for none)",
-  image: "Image URL or catalog path",
   inside: "Delivery inside Dhaka",
   outside: "Delivery outside Dhaka",
   contact: "Support mobile",
@@ -92,6 +96,8 @@ function download(rows: any[]) {
   URL.revokeObjectURL(link.href);
 }
 export default function Admin({ db, reload, notify, online }: any) {
+  const [uploading, setUploading] = useState(false);
+  const [cpsProduct, setCpsProduct] = useState<any>(null);
   const [filters, changeFilters] = useState(allFilters);
   const [g, tab] = useState("overview"),
     [selected, edit] = useState<any>(null),
@@ -127,10 +133,10 @@ export default function Admin({ db, reload, notify, online }: any) {
         ? orders.find((o) => o.id === selected.id) || selected
         : selected;
   const mutate = async (action: string, data: any) => {
-    await api(action, { group: g, ...data });
+    const result = await api(action, { group: g, ...data });
     await reload();
     edit(null);
-    notify("Changes saved");
+    notify(result.warning || "Changes saved");
   };
   const run = (action: string, id: string) =>
     mutate(action, { id }).catch((e) => notify(e.message));
@@ -145,6 +151,7 @@ export default function Admin({ db, reload, notify, online }: any) {
     overview: LayoutDashboard,
     orders: ShoppingBag,
     products: Package,
+    imports: Download,
     categories: Shapes,
     coupons: TicketPercent,
     users: Users,
@@ -164,7 +171,7 @@ export default function Admin({ db, reload, notify, online }: any) {
               onClick={() => go(k)}
             >
               <Icon size={18} />
-              {k === "users" ? "Customers" : k}
+              {k === "users" ? "Customers" : k === "imports" ? "Import products" : k}
               {k === "orders" && orders.some((o) => o.status === "Pending") && (
                 <span>
                   {orders.filter((o) => o.status === "Pending").length}
@@ -182,7 +189,9 @@ export default function Admin({ db, reload, notify, online }: any) {
                 ? "Customers"
                 : g === "overview"
                   ? "Store overview"
-                  : g}
+                  : g === "imports"
+                    ? "Import products"
+                    : g}
             </h1>
             <small className={online ? "text-emerald-700" : "text-amber-700"}>
               {online ? "● Live · updates every 2s" : "Reconnecting…"}
@@ -207,7 +216,9 @@ export default function Admin({ db, reload, notify, online }: any) {
             </a>
           </div>
         </div>
-        {g === "overview" ? (
+        {g === "imports" ? (
+          <ImportProducts reload={reload} notify={notify} />
+        ) : g === "overview" ? (
           <>
             <div className="metrics">
               {Object.entries({
@@ -311,13 +322,21 @@ export default function Admin({ db, reload, notify, online }: any) {
               <div className="panel max-w-2xl">
                 <Form
                   key={g + active.id}
-                  label="Save changes"
+                  disabled={uploading}
+                  label={uploading ? "Uploading media…" : "Save changes"}
                   onSave={async (values) => {
                     const data: any = {};
                     for (const [k, v] of Object.entries(active))
                       if (k !== "id")
-                        data[k] =
-                          typeof v === "boolean"
+                        data[k] = [
+                          "source_sku",
+                          "source_cost",
+                          "source_suggested",
+                          "source_available",
+                          "source_synced_at",
+                        ].includes(k)
+                          ? v
+                          : typeof v === "boolean"
                             ? !!values[k]
                             : typeof v === "number"
                               ? Number(values[k])
@@ -325,6 +344,7 @@ export default function Admin({ db, reload, notify, online }: any) {
                     if (g === "products") {
                       if (values.optionError)
                         throw new Error(values.optionError);
+                      data.media = JSON.parse(values.media);
                       data.options = JSON.parse(values.options || "[]");
                       data.variants = values.variants || "";
                       data.stock = Number(values.stock);
@@ -353,6 +373,10 @@ export default function Admin({ db, reload, notify, online }: any) {
                           />
                           <small className="block mt-1">
                             Visible to admins only
+                            {active.source_cost != null &&
+                              ` · Wholesale cost: ${money(active.source_cost)}`}
+                            {active.source_suggested != null &&
+                              ` · Market price: ${money(active.source_suggested)}`}
                           </small>
                         </label>
                         <Field
@@ -370,9 +394,24 @@ export default function Admin({ db, reload, notify, online }: any) {
                       />
                     ) : g === "products" && k === "stock" ? (
                       <ProductOptions key="options" item={active} />
-                    ) : ["id", "variants", "options", "source_item"].includes(
-                        k,
-                      ) ? null : typeof v === "boolean" ? (
+                    ) : g === "products" && k === "image" ? (
+                      <MediaEditor
+                        key="image"
+                        product={active}
+                        setUploading={setUploading}
+                      />
+                    ) : [
+                        "id",
+                        "variants",
+                        "options",
+                        "source_item",
+                        "source_sku",
+                        "source_cost",
+                        "source_suggested",
+                        "source_available",
+                        "source_synced_at",
+                        "media",
+                      ].includes(k) ? null : typeof v === "boolean" ? (
                       <label key={k}>
                         <input type="checkbox" name={k} defaultChecked={v} />{" "}
                         {k}
@@ -496,7 +535,18 @@ export default function Admin({ db, reload, notify, online }: any) {
                     </p>
                   </div>
                   {g === "products" && (
-                    <ProductDetails item={r} edit={() => edit(r)} />
+                    <>
+                      <ProductDetails item={r} edit={() => edit(r)} />
+                      <button
+                        type="button"
+                        className="secondary"
+                        title="CPS & ROAS Calculator"
+                        onClick={() => setCpsProduct(r)}
+                      >
+                        <Calculator size={15} />
+                        CPS
+                      </button>
+                    </>
                   )}
                   {(defaults[g] || g === "orders") && (
                     <button className="secondary" onClick={() => edit(r)}>
@@ -542,6 +592,30 @@ export default function Admin({ db, reload, notify, online }: any) {
           </>
         )}
       </div>
+      {cpsProduct && (
+        <CpsCalculatorModal
+          title={cpsProduct.name}
+          initialPrice={cpsProduct.price}
+          initialCost={cpsProduct.source_cost}
+          onClose={() => setCpsProduct(null)}
+          onApplyPrice={async (price) => {
+            try {
+              const { id, ...rest } = cpsProduct;
+              await api("save", {
+                group: "products",
+                id,
+                data: { ...rest, price },
+                previous: cpsProduct,
+              });
+              await reload();
+              notify(`Price updated to ${money(price)}`);
+            } catch (e) {
+              notify((e as Error).message);
+              throw e;
+            }
+          }}
+        />
+      )}
     </section>
   );
 }

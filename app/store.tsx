@@ -8,6 +8,7 @@ import { productPath } from "../seo";
 import { OrderFlow } from "./orders";
 import { useEffect, useState, useRef } from "react";
 import {
+  CirclePlay,
   LayoutDashboard,
   ArrowRight,
   ShoppingBag,
@@ -481,6 +482,32 @@ export default function Store({
   const choice = selectedRow
     ? [optionName(selectedRow), selectedRow.image || p?.image || ""]
     : options.find((v) => v[0] === picked) || options[0];
+  const slides = [
+    {
+      type: "image",
+      url: p?.image || "",
+      label: tr("Cover image", "প্রধান ছবি"),
+      option: "",
+    },
+    ...(p?.media || []).map(({ type, url }, index) => ({
+      type,
+      url,
+      label:
+        (type === "video" ? tr("Video", "ভিডিও") : tr("Image", "ছবি")) +
+        " " + (index + 2),
+      option: "",
+    })),
+    ...(selectedRow
+      ? selectedRow.image && selectedRow.image !== p?.image
+        ? [[optionName(selectedRow), selectedRow.image]]
+        : []
+      : options
+    ).map(([option, url]) => ({ type: "image", url, label: option, option })),
+  ];
+  const shown =
+    slides.find((slide) => slide.url === gallery) ||
+    slides.find((slide) => slide.url === choice?.[1]) ||
+    slides[0];
   const reviews = db.reviews.filter(
     (r: any) => r.product === p?.id && r.approved,
   );
@@ -492,24 +519,36 @@ export default function Store({
       </div>
       <section className="panel pdBuy">
         <div>
-          <img
-            className="heroItem"
-            src={gallery || choice?.[1] || p.image}
-            alt={p.name}
-          />
-          {!!choice && !selectedRow && (
+          {shown.type === "video" ? (
+            <video
+              key={shown.url}
+              className="heroItem"
+              controls
+              playsInline
+              preload="metadata"
+              src={shown.url}
+              aria-label={p.name}
+            />
+          ) : (
+            <img className="heroItem" src={shown.url} alt={p.name} />
+          )}
+          {slides.length > 1 && (
             <div className="chips">
-              {[["Overview", p.image], ...options].map(([label, url], idx) => (
+              {slides.map((slide, index) => (
                 <button
-                  aria-label={label + " image"}
-                  key={label}
-                  aria-pressed={(gallery || choice[1]) === url}
+                  aria-label={slide.label}
+                  key={index}
+                  aria-pressed={shown === slide}
                   onClick={() => {
-                    setGallery(url);
-                    if (idx) setSelected(label);
+                    setGallery(slide.url);
+                    if (slide.option) setSelected(slide.option);
                   }}
                 >
-                  <img src={url} alt={label} />
+                  {slide.type === "video" ? (
+                    <CirclePlay className="w-11 h-11" />
+                  ) : (
+                    <img src={slide.url} alt="" />
+                  )}
                 </button>
               ))}
             </div>

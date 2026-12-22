@@ -34,7 +34,9 @@ export function Form({
   children,
   onSave,
   label,
+  disabled = false,
 }: {
+  disabled?: boolean;
   children: ReactNode;
   onSave: (values: any) => Promise<any>;
   label: string;
@@ -46,7 +48,7 @@ export function Form({
       className="grid gap-4"
       onSubmit={async (e) => {
         e.preventDefault();
-        if (busy) return;
+        if (busy || disabled) return;
         set(true);
         warn("");
         try {
@@ -64,7 +66,7 @@ export function Form({
           {error}
         </p>
       )}
-      <button className="primary" disabled={busy}>
+      <button className="primary" disabled={busy || disabled}>
         {busy ? "Please wait…" : label}
       </button>
     </form>
@@ -225,7 +227,15 @@ export function Receipt({ order: o, admin = false, update, bn = false }: any) {
           </h3>
           {o.items.map((i: any) => (
             <div className="receiptLine" key={i.id + "|" + i.variant}>
-              <img src={i.image} alt="" />
+              <img
+                src={i.image}
+                alt=""
+                onError={(event) => {
+                  // An older receipt can reference a retired product photo.
+                  if (event.currentTarget.getAttribute("src") !== "/icon.png")
+                    event.currentTarget.src = "/icon.png";
+                }}
+              />
               <div>
                 {i.name}
                 <small>

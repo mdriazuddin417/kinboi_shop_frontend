@@ -6,13 +6,20 @@ export type OptionRow = {
   image: string;
   stock: number;
 };
+export type ProductMedia = { type: "image" | "video"; url: string };
 export type Product = {
   id: string;
   name: string;
   category: string;
   brand?: string;
-  source_item?:string;
+  source_item?: string;
+  source_sku?: string;
+  source_cost?: number | null;
+  source_suggested?: number | null;
+  source_available?: boolean | null;
+  source_synced_at?: number;
   image: string;
+  media?: ProductMedia[];
   price: number;
   original: number;
   stock: number;
