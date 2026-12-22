@@ -1,6 +1,6 @@
 "use client";
-import { useRef, useState, useId, type ReactNode } from "react";
-import { X, PackageCheck, TriangleAlert, LoaderCircle } from "lucide-react";
+import { LoaderCircle, PackageCheck, TriangleAlert, X } from "lucide-react";
+import { useId, useRef, useState, type ReactNode } from "react";
 
 type Props = {
   children: ReactNode;
@@ -25,6 +25,7 @@ export function ConfirmAction({
   const ref = useRef<HTMLDialogElement>(null);
   const lock = useRef(false);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const id = useId();
   const dismiss = () => {
     if (!lock.current) ref.current?.close();
@@ -33,12 +34,15 @@ export function ConfirmAction({
     if (lock.current || !ref.current?.open) return;
     lock.current = true;
     setBusy(true);
+    setError("");
     try {
       await onAccept();
+      ref.current?.close();
+    } catch (reason) {
+      setError((reason as Error).message || "Could not complete this action.");
     } finally {
       lock.current = false;
       setBusy(false);
-      dismiss();
     }
   }
   const Icon = danger ? TriangleAlert : PackageCheck;
@@ -82,6 +86,11 @@ export function ConfirmAction({
           <div id={id + "-info"} className="kbInfo">
             {description}
           </div>
+          {error && (
+            <p className="text-red-600 mt-3" role="alert">
+              {error}
+            </p>
+          )}
           <div className="kbActions">
             <button
               type="button"

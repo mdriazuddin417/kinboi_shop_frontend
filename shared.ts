@@ -28,6 +28,13 @@ export type Product = {
   seoTitle?: string;
   seoDescription?: string;
   faqs?: { question: string; answer: string }[];
+  competitorPrices?: {
+    competitor: string;
+    price: number;
+    url?: string;
+    notes?: string;
+    checkedAt: number;
+  }[];
   options?: OptionRow[];
   variants?: string;
   featured: boolean;

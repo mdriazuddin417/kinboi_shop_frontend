@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { transitions } from "../shared";
+import { CompetitorResearch } from "./competitor-research";
 import { ConfirmAction } from "./confirm-action";
 import { CpsCalculatorModal } from "./cps-calculator";
 import { ImportProducts } from "./import-products";
@@ -98,6 +99,7 @@ function download(rows: any[]) {
 export default function Admin({ db, reload, notify, online }: any) {
   const [uploading, setUploading] = useState(false);
   const [cpsProduct, setCpsProduct] = useState<any>(null);
+  const [competitorProduct, setCompetitorProduct] = useState<any>(null);
   const [filters, changeFilters] = useState(allFilters);
   const [g, tab] = useState("overview"),
     [selected, edit] = useState<any>(null),
@@ -541,6 +543,17 @@ export default function Admin({ db, reload, notify, online }: any) {
                       <button
                         type="button"
                         className="secondary"
+                        title="Compare competitor ads and prices"
+                        onClick={() => setCompetitorProduct(r)}
+                      >
+                        Competitor prices
+                        {r.competitorPrices?.length
+                          ? ` (${r.competitorPrices.length})`
+                          : ""}
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary"
                         title="CPS & ROAS Calculator"
                         onClick={() => setCpsProduct(r)}
                       >
@@ -566,7 +579,27 @@ export default function Admin({ db, reload, notify, online }: any) {
                         </>
                       }
                       action="Delete"
-                      onAccept={() => run("delete", r.id)}
+                      onAccept={() => mutate("delete", { id: r.id })}
+                    >
+                      Delete
+                    </ConfirmAction>
+                  ) : g === "orders" ? (
+                    <ConfirmAction
+                      className="text-red-600"
+                      danger
+                      title="Delete this order?"
+                      description={
+                        <>
+                          This permanently deletes order <b>{r.id}</b> and its history.
+                          {r.status === "Pending" || r.status === "Confirmed"
+                            ? " Reserved product stock will be restored."
+                            : r.status === "Cancelled" || r.status === "Returned"
+                              ? " Stock has already been restored."
+                              : " Product stock will not be changed."}
+                        </>
+                      }
+                      action="Delete order"
+                      onAccept={() => mutate("delete", { id: r.id })}
                     >
                       Delete
                     </ConfirmAction>
@@ -614,6 +647,23 @@ export default function Admin({ db, reload, notify, online }: any) {
               notify((e as Error).message);
               throw e;
             }
+          }}
+        />
+      )}
+      {competitorProduct && (
+        <CompetitorResearch
+          product={competitorProduct}
+          onClose={() => setCompetitorProduct(null)}
+          onSave={async (competitorPrices) => {
+            const { id, ...data } = competitorProduct;
+            await api("save", {
+              group: "products",
+              id,
+              previous: competitorProduct,
+              data: { ...data, competitorPrices },
+            });
+            await reload();
+            notify("Competitor prices saved");
           }}
         />
       )}
