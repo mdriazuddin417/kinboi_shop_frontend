@@ -2,7 +2,10 @@ import { useEffect } from "react";
 import { pageTitle, productPath, productSEO, safeJSON } from "../seo";
 import type { Product } from "../shared";
 export function currentRoute() {
-  if (!location.hash && ["/cart", "/checkout"].includes(location.pathname))
+  if (
+    !location.hash &&
+    ["/cart", "/checkout", "/return-policy"].includes(location.pathname)
+  )
     return location.pathname.slice(1);
   const product = location.pathname.match(/^\/products\/([^/]+)\//);
   return (
@@ -59,7 +62,11 @@ export function navigate(href: string) {
   window.dispatchEvent(new Event("kinboi:navigate"));
 }
 export function go(route: string) {
-  navigate(["cart", "checkout"].includes(route) ? "/" + route : "/#" + route);
+  navigate(
+    ["cart", "checkout", "return-policy"].includes(route)
+      ? "/" + route
+      : "/#" + route,
+  );
 }
 export function listenForNavigation(read: () => void) {
   function follow(event: MouseEvent) {
@@ -86,7 +93,9 @@ export function listenForNavigation(read: () => void) {
     const href = a.getAttribute("href")!;
     if (
       !href.startsWith("#") &&
-      !/^\/(?:cart|checkout|products(?:\/[^/]+\/[^/]+)?)?$/.test(a.pathname)
+      !/^\/(?:cart|checkout|return-policy|products(?:\/[^/]+\/[^/]+)?)?$/.test(
+        a.pathname,
+      )
     )
       return;
     event.preventDefault();

@@ -32,6 +32,7 @@ export function pageTitle(route: string, db: any, bn = false) {
     featured: ["Featured products", "বিশেষ পণ্য"],
     wish: ["Wishlist", "পছন্দের তালিকা"],
     support: ["Help & policies", "সহায়তা"],
+    "return-policy": ["Return & Refund Policy", "রিটার্ন ও রিফান্ড নীতি"],
     track: ["Track order", "অর্ডার ট্র্যাক"],
     account: db.user ? ["My account", "আমার অ্যাকাউন্ট"] : ["Sign in", "লগইন"],
     register: ["Create account", "নিবন্ধন"],

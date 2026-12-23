@@ -39,6 +39,7 @@ import { currentRoute, go, listenForNavigation, navigate, usePageTitle } from ".
 import { optionName, Selections } from "./options";
 import { OrderFlow } from "./orders";
 import QuickSearch, { searchProducts } from "./quick-search";
+import { ReturnPolicy } from "./return-policy";
 import { Contacts, Showcase } from "./showcase";
 import { api, Field, Form, homeApi, money, Receipt } from "./ui";
 type Cart = Record<string, number>;
@@ -1132,6 +1133,8 @@ export default function Store({
       ) : (
         auth
       )
+    ) : page === "return-policy" ? (
+      <ReturnPolicy settings={s} tr={tr} />
     ) : page === "support" ? (
       <div className="panel narrow space-y-5">
         <h2>Support</h2>
@@ -1155,6 +1158,9 @@ export default function Store({
         </Form>
         <h2>Returns</h2>
         <p>{s.returns}</p>
+        <a href="/return-policy" className="link">
+          {tr("Read full return policy", "সম্পূর্ণ রিটার্ন নীতি দেখুন")}
+        </a>
         <h2>Privacy</h2>
         <p>{s.privacy}</p>
       </div>
@@ -1354,6 +1360,7 @@ export default function Store({
             <a href="/cart">Cart</a>
             <a href="#account">My account</a>
             <a href="#wish">Wishlist</a>
+            <a href="/return-policy">Return policy</a>
           </div>
           <div>
             <b>Contact</b>
@@ -1370,6 +1377,7 @@ export default function Store({
             © {new Date().getFullYear()} {s.brand}.shop
           </span>
           <div className="flex gap-4">
+            <a href="/return-policy">Return policy</a>
             <a href="#support">Privacy & returns</a>
             <a href="#admin">Admin</a>
           </div>
