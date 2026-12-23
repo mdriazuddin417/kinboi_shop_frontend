@@ -35,7 +35,7 @@ const defaults: any = {
   products: {
     name: "",
     category: "",
-    brand: "Kinboi",
+    brand: "",
     description: "",
     details: "",
     variants: "",
@@ -44,7 +44,10 @@ const defaults: any = {
     stock: 0,
     image: "",
     active: true,
+    hotDeal: false,
     featured: false,
+    newArrival: false,
+    bestSeller: false,
   },
   categories: { name: "" },
   coupons: { code: "", percent: 10, minimum: 0, active: true },
@@ -59,7 +62,17 @@ const labels: any = {
   variants: "Options (one per line, e.g. Black|/products/6.webp)",
   subtitle: "Hero description",
   minimum: "Minimum spend",
+  hotDeal: "Hot deal",
+  featured: "Featured",
+  newArrival: "New arrival",
+  bestSeller: "Best seller",
 };
+const PLACEMENT_OPTIONS = [
+  { key: "hotDeal", label: "Hot Deal" },
+  { key: "featured", label: "Featured" },
+  { key: "newArrival", label: "New Arrival" },
+  { key: "bestSeller", label: "Best Seller" },
+] as const;
 function download(rows: any[]) {
   const keys = [
     "id",
@@ -98,6 +111,7 @@ function download(rows: any[]) {
 }
 export default function Admin({ db, reload, notify, online }: any) {
   const [uploading, setUploading] = useState(false);
+  const [togglingKey, setTogglingKey] = useState("");
   const [cpsProduct, setCpsProduct] = useState<any>(null);
   const [competitorProduct, setCompetitorProduct] = useState<any>(null);
   const [filters, changeFilters] = useState(allFilters);
@@ -142,6 +156,29 @@ export default function Admin({ db, reload, notify, online }: any) {
   };
   const run = (action: string, id: string) =>
     mutate(action, { id }).catch((e) => notify(e.message));
+  const toggleHomePlacement = async (
+    product: any,
+    placement: (typeof PLACEMENT_OPTIONS)[number]["key"],
+    label: string,
+  ) => {
+    const busyKey = `${product.id}:${placement}`;
+    if (togglingKey) return;
+    setTogglingKey(busyKey);
+    try {
+      const next = !Boolean(product[placement]);
+      await api("togglePlacement", {
+        id: product.id,
+        placement,
+        value: next,
+      });
+      await reload();
+      notify(`${label} ${next ? "enabled" : "removed"}`);
+    } catch (e) {
+      notify((e as Error).message);
+    } finally {
+      setTogglingKey("");
+    }
+  };
   function go(k: string) {
     changeFilters(allFilters);
     tab(k);
@@ -337,6 +374,7 @@ export default function Admin({ db, reload, notify, online }: any) {
                           "source_suggested",
                           "source_available",
                           "source_synced_at",
+                          "createdAt",
                         ].includes(k)
                           ? v
                           : typeof v === "boolean"
@@ -347,11 +385,18 @@ export default function Admin({ db, reload, notify, online }: any) {
                     if (g === "products") {
                       if (values.optionError)
                         throw new Error(values.optionError);
+                      const cleanBrand = String(values.brand ?? "").trim();
+                      if (cleanBrand) data.brand = cleanBrand;
+                      else delete data.brand;
                       data.media = JSON.parse(values.media);
                       data.options = JSON.parse(values.options || "[]");
                       data.variants = values.variants || "";
                       data.stock = Number(values.stock);
                       data.source_item = values.source_item.trim();
+                      data.hotDeal = Boolean(values.hotDeal);
+                      data.featured = Boolean(values.featured);
+                      data.newArrival = Boolean(values.newArrival);
+                      data.bestSeller = Boolean(values.bestSeller);
                     }
                     await mutate("save", {
                       createCategory:
@@ -403,6 +448,26 @@ export default function Admin({ db, reload, notify, online }: any) {
                         product={active}
                         setUploading={setUploading}
                       />
+                    ) : g === "products" && k === "featured" ? (
+                      <fieldset key="placements" className="placementGroup">
+                        <legend>Home screen placements (optional)</legend>
+                        <small>
+                          Leave unchecked for automatic dynamic sorting. Check any
+                          box to pin this product to the top of that section.
+                        </small>
+                        <div className="placementChecks">
+                          {PLACEMENT_OPTIONS.map((opt) => (
+                            <label key={opt.key}>
+                              <input
+                                type="checkbox"
+                                name={opt.key}
+                                defaultChecked={Boolean(active[opt.key])}
+                              />{" "}
+                              {opt.label}
+                            </label>
+                          ))}
+                        </div>
+                      </fieldset>
                     ) : [
                         "id",
                         "variants",
@@ -413,17 +478,25 @@ export default function Admin({ db, reload, notify, online }: any) {
                         "source_suggested",
                         "source_available",
                         "source_synced_at",
+                        "createdAt",
+                        "hotDeal",
+                        "newArrival",
+                        "bestSeller",
                         "media",
                       ].includes(k) ? null : typeof v === "boolean" ? (
                       <label key={k}>
                         <input type="checkbox" name={k} defaultChecked={v} />{" "}
-                        {k}
+                        {labels[k] || k}
                       </label>
                     ) : (
                       <Field
                         key={k}
                         name={k}
-                        optional={k === "details" || k === "variants"}
+                        optional={
+                          k === "details" ||
+                          k === "variants" ||
+                          k === "brand"
+                        }
                         label={labels[k] || k.replace(/[A-Z]/g, " $&")}
                         value={v}
                         type={
@@ -536,6 +609,32 @@ export default function Admin({ db, reload, notify, online }: any) {
                       {r.active === false && "Hidden"}{" "}
                       {r.total && money(r.total)} {r.admin && "Admin"}
                     </p>
+                    {g === "products" && (
+                      <div className="placementToggles">
+                        {PLACEMENT_OPTIONS.map((opt) => {
+                          const on = Boolean(r[opt.key]);
+                          const busy = togglingKey === `${r.id}:${opt.key}`;
+                          return (
+                            <button
+                              key={opt.key}
+                              type="button"
+                              aria-pressed={on}
+                              disabled={busy}
+                              className={
+                                "placementChip " + (on ? "active" : "")
+                              }
+                              title={`Toggle ${opt.label} on home screen`}
+                              onClick={() =>
+                                toggleHomePlacement(r, opt.key, opt.label)
+                              }
+                            >
+                              {on ? "✓ " : "+ "}
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                   {g === "products" && (
                     <>

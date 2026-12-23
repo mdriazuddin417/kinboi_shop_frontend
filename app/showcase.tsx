@@ -18,10 +18,12 @@ export function Showcase({
   promo,
   target,
   tr,
+  quickLinks,
 }: {
   promo: { id: string; image: string; title: string; caption: string }[];
   target: (id: string) => string;
   tr: Translate;
+  quickLinks?: { key: string; count: number }[];
 }) {
   const [slide, set] = useState(0),
     [paused, pause] = useState(false);
@@ -116,10 +118,14 @@ export function Showcase({
           ["track", tr("Track order", "অর্ডার ট্র্যাক")],
         ].map(([path, text], i) => {
           const Icon = [Tag, Zap, BadgeCheck, ShoppingBag, Package][i];
+          const count = quickLinks?.find((q) => q.key === path)?.count;
           return (
             <a key={path} href={"#" + path}>
               <Icon size={15} />
               {text}
+              {typeof count === "number" && count > 0 && path !== "track" && (
+                <span className="kbChipCount">{count}</span>
+              )}
             </a>
           );
         })}

@@ -36,14 +36,20 @@ export function Catalog({
     [open, toggle] = useState(false),
     [num, page] = useState(1);
   const tr = (a: string, b: string) => (bn ? b : a);
+  const brandName = (i: Product) => (i.brand || "").trim() || "Unbranded";
   const brands = Array.from(
-    new Set(items.map((i) => i.brand || "Kinboi")),
-  ).sort();
+    new Set(
+      items
+        .map((i) => (i.brand || "").trim())
+        .filter(Boolean),
+    ),
+  ).sort((a, b) => a.localeCompare(b));
+  const hasUnbranded = items.some((i) => !(i.brand || "").trim());
   const list = items.filter(
     (i) =>
       (!filter.min || i.price >= Number(filter.min)) &&
       (!filter.max || i.price <= Number(filter.max)) &&
-      (!filter.brand || (i.brand || "Kinboi") === filter.brand) &&
+      (!filter.brand || brandName(i) === filter.brand) &&
       (!filter.stock || i.stock > 0) &&
       (!filter.sale || i.original > i.price),
   );
@@ -146,8 +152,15 @@ export function Catalog({
             >
               <option value="">{tr("All brands", "সব ব্র্যান্ড")}</option>
               {brands.map((k) => (
-                <option key={k}>{k}</option>
+                <option key={k} value={k}>
+                  {k}
+                </option>
               ))}
+              {hasUnbranded && (
+                <option value="Unbranded">
+                  {tr("Unbranded", "ব্র্যান্ডবিহীন")}
+                </option>
+              )}
             </select>
           </label>
           <label className="check">

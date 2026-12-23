@@ -123,7 +123,7 @@ const defaultOptions: ImportOptions = {
   createCategory: true,
   skipDuplicates: true,
   saveAsDraft: false,
-  markFeatured: true,
+  markFeatured: false,
 };
 
 const TRENDING_PRODUCTS_URL =
@@ -203,7 +203,7 @@ export function ImportProducts({
         selected: item.selected,
         name: item.preview?.name || "",
         category: item.preview?.category || "General",
-        brand: item.preview?.brand || "Kinboi",
+        brand: item.preview?.brand || "",
         description: item.preview?.description || item.preview?.name || "",
         details: item.preview?.details || "",
         price: item.sellPrice ?? 0,
@@ -321,7 +321,7 @@ export function ImportProducts({
           id: item.id,
           name: ed.name.trim(),
           category: ed.category.trim(),
-          brand: ed.brand.trim() || "Kinboi",
+          brand: ed.brand.trim(),
           description: ed.description.trim() || ed.name.trim(),
           details: ed.details.trim(),
           price: Math.max(1, Math.round(Number(ed.price) || 0)),

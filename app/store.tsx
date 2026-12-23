@@ -2,6 +2,8 @@
 import {
     ArrowLeft,
     ArrowRight,
+    ChevronLeft,
+    ChevronRight,
     CirclePlay,
     Globe,
     Heart,
@@ -29,7 +31,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { productPath } from "../seo";
-import type { Product } from "../shared";
+import type { HomeCategory, HomePayload, HomeProduct, HomeSection, Product } from "../shared";
 import Admin from "./admin";
 import { Catalog } from "./catalog";
 import BrandLoader from "./loader";
@@ -38,18 +40,21 @@ import { optionName, Selections } from "./options";
 import { OrderFlow } from "./orders";
 import QuickSearch, { searchProducts } from "./quick-search";
 import { Contacts, Showcase } from "./showcase";
-import { api, Field, Form, money, Receipt } from "./ui";
+import { api, Field, Form, homeApi, money, Receipt } from "./ui";
 type Cart = Record<string, number>;
 const discount = (p: Product) =>
   p.original > p.price ? Math.round(100 - (100 * p.price) / p.original) : 0;
 export default function Store({
   initial,
+  initialHome = null,
   initialRoute = "all",
 }: {
   initial?: any;
+  initialHome?: HomePayload | null;
   initialRoute?: string;
 }) {
   const [db, set] = useState<any>(initial),
+    [homeData, setHome] = useState<HomePayload | null>(initialHome),
     [error, err] = useState(""),
     [route, nav] = useState(initialRoute),
     [cart, setCart] = useState<Cart>({}),
@@ -71,12 +76,24 @@ export default function Store({
   usePageTitle(db, route, bn);
   
   const timer = useRef<any>(null);
+  const catRailRef = useRef<HTMLDivElement>(null);
+  const scrollCategories = (dir: -1 | 1) => {
+    catRailRef.current?.scrollBy({ left: dir * 360, behavior: "smooth" });
+  };
   const notify = (s: string) => {
     msg(s);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => msg(""), 3200);
   };
   const [online, connected] = useState(false);
+  const homeVersion = useRef<number | null>(initialHome?.version ?? null);
+  const reloadHome = async () => {
+    const incomingHome = (await homeApi(5)) as HomePayload;
+    homeVersion.current = incomingHome.version;
+    setHome((prev) =>
+      prev && prev.version > incomingHome.version ? prev : incomingHome,
+    );
+  };
   const reload = async () => {
     const incoming = await api();
     set((prev: any) =>
@@ -86,6 +103,9 @@ export default function Store({
         ? prev
         : incoming,
     );
+    if (homeVersion.current !== incoming.version) {
+      reloadHome().catch(() => {});
+    }
     connected(true);
   };
   useEffect(() => {
@@ -244,17 +264,38 @@ export default function Store({
       </button>
     );
   };
-  function card(i: Product) {
-    const off = discount(i),
-      href = productPath(i);
+  function cardMeta(i: HomeProduct | Product) {
+    const off = "discountPercent" in i ? i.discountPercent : discount(i);
+    const save =
+      "saveAmount" in i
+        ? i.saveAmount
+        : off > 0
+          ? i.original - i.price
+          : 0;
+    const inStock = "inStock" in i ? i.inStock : i.stock > 0;
+    const rating = "rating" in i ? i.rating : 0;
+    const reviewCount = "reviewCount" in i ? i.reviewCount : 0;
+    const soldCount =
+      "soldCount" in i ? i.soldCount : db.sales?.[i.id] || 0;
+    const full = products.find((p) => p.id === i.id);
+    const hasOptions =
+      "hasOptions" in i
+        ? i.hasOptions
+        : Boolean(i.variants || i.options?.length);
+    return { off, save, inStock, rating, reviewCount, soldCount, full, hasOptions };
+  }
+  function card(i: HomeProduct | Product) {
+    const { off, save, inStock, rating, reviewCount, soldCount, full, hasOptions } =
+      cardMeta(i);
+    const href = productPath(full ?? (i as Product));
     return (
       <article
-        className={"product " + (!i.stock ? "empty-stock" : "")}
+        className={"product " + (!inStock ? "empty-stock" : "")}
         key={i.id}
       >
         <div className="photo">
           {!!off && <b className="sale">−{off}%</b>}
-          {!i.stock && (
+          {!inStock && (
             <span className="sold">{tr("Out of stock", "স্টক শেষ")}</span>
           )}
           <a href={href}>
@@ -264,15 +305,38 @@ export default function Store({
         <a className="title" title={i.name} href={href}>
           {i.name}
         </a>
+        {i.brand?.trim() && (
+          <span className="cardBrand">{i.brand.trim()}</span>
+        )}
+        {(reviewCount > 0 || soldCount > 0) && (
+          <div className="cardStats">
+            {reviewCount > 0 && (
+              <span>
+                ★ {rating.toFixed(1)} <small>({reviewCount})</small>
+              </span>
+            )}
+            {soldCount > 0 && (
+              <span>
+                {soldCount} {tr("sold", "বিক্রি")}
+              </span>
+            )}
+          </div>
+        )}
         <div className="price">
           <strong>{money(i.price)}</strong>
           {!!off && <del>{money(i.original)}</del>}
         </div>
         <div className="saving">
-          {off ? tr("Save ", "সাশ্রয় ") + money(i.original - i.price) : ""}
+          {save > 0 ? tr("Save ", "সাশ্রয় ") + money(save) : ""}
         </div>
-        {i.stock ? (
-          <button className="primary buy" onClick={() => add(i, 1, true)}>
+        {inStock ? (
+          <button
+            className="primary buy"
+            onClick={() => {
+              if (hasOptions || !full) navigate(href);
+              else add(full, 1, true);
+            }}
+          >
             <ShoppingCart size={16} />
             অর্ডার করুন
           </button>
@@ -284,7 +348,7 @@ export default function Store({
       </article>
     );
   }
-  const grid = (list: Product[]) =>
+  const grid = (list: (HomeProduct | Product)[]) =>
     list.length ? (
       <div className="products">{list.map(card)}</div>
     ) : (
@@ -295,7 +359,11 @@ export default function Store({
         </a>
       </div>
     );
-  const section = (title: string, href: string, list: Product[]) => (
+  const section = (
+    title: string,
+    href: string,
+    list: (HomeProduct | Product)[],
+  ) => (
     <section>
       <div className="row mb-5">
         <h2>{title}</h2>
@@ -306,59 +374,148 @@ export default function Store({
       {grid(list.slice(0, 5))}
     </section>
   );
-  const offers = products.filter((i) => discount(i)),
-    featured = products.filter((i) => i.featured);
+  const dynamicSection = (sec: HomeSection) =>
+    section(tr(sec.titleEn, sec.titleBn), sec.route, sec.items);
+  const offers = [...products]
+      .filter((i) => i.hotDeal || discount(i) > 0)
+      .sort(
+        (a, b) =>
+          Number(Boolean(b.hotDeal)) - Number(Boolean(a.hotDeal)) ||
+          Number(b.stock > 0) - Number(a.stock > 0) ||
+          discount(b) - discount(a),
+      ),
+    featured = [...products]
+      .filter((i) => i.featured)
+      .sort((a, b) => Number(b.stock > 0) - Number(a.stock > 0));
   const best = [...products].sort((a, b) => {
     const sold = (i: Product) => db.sales?.[i.id] || 0;
-    return sold(b) - sold(a);
+    return (
+      Number(Boolean(b.bestSeller)) - Number(Boolean(a.bestSeller)) ||
+      sold(b) - sold(a) ||
+      Number(b.stock > 0) - Number(a.stock > 0)
+    );
   });
-  const fresh = [...products].sort(
-    (a, b) =>
-      Number(/^p\d+$/.test(a.id)) - Number(/^p\d+$/.test(b.id)) ||
-      Number(b.id.slice(1)) - Number(a.id.slice(1)),
-  );
-  const promo = [
-    {
-      image: s.heroImage,
-      title:
-        bn && s.headline === "Turn up your sound." ? "সুরে মাতুন।" : s.headline,
-      caption: s.subtitle,
-      id: s.heroProduct,
-    },
-    {
-      image: s.watchImage,
-      title: s.watchTitle,
-      caption: s.watchCaption,
-      id: s.watchProduct,
-    },
-    {
-      image: s.budsImage,
-      title: s.budsTitle,
-      caption: s.budsCaption,
-      id: s.budsProduct,
-    },
-  ];
+  const fresh = [...products].sort((a, b) => {
+    const manual =
+      Number(Boolean(b.newArrival)) - Number(Boolean(a.newArrival));
+    if (manual) return manual;
+    const ta = a.createdAt ?? 0;
+    const tb = b.createdAt ?? 0;
+    if (ta !== tb) return tb - ta;
+    return 0;
+  });
+  const promo = homeData?.banners?.length
+    ? homeData.banners.map((b) => ({
+        image: b.image,
+        title:
+          b.id === "hero" && bn && b.title === "Turn up your sound."
+            ? "সুরে মাতুন।"
+            : b.title,
+        caption: b.caption,
+        id: b.productId,
+      }))
+    : [
+        {
+          image: s.heroImage,
+          title:
+            bn && s.headline === "Turn up your sound."
+              ? "সুরে মাতুন।"
+              : s.headline,
+          caption: s.subtitle,
+          id: s.heroProduct,
+        },
+        {
+          image: s.watchImage,
+          title: s.watchTitle,
+          caption: s.watchCaption,
+          id: s.watchProduct,
+        },
+        {
+          image: s.budsImage,
+          title: s.budsTitle,
+          caption: s.budsCaption,
+          id: s.budsProduct,
+        },
+      ];
   
   const target = (id: string) =>
     products.some((i) => i.id === id)
       ? productPath(products.find((i) => i.id === id)!)
       : "#all";
-  const categoryList = (
-    <div className="categories">
-      {cats.map((c: any) => {
-        const item = products.find((i) => i.category === c.name);
-        return (
-          <a key={c.id} href={"#category/" + encodeURIComponent(c.name)}>
-            {item ? <img src={item.image} alt="" /> : <LayoutGrid />}
-            {c.name}
-          </a>
+  const categoryItems: HomeCategory[] = homeData?.categories?.length
+    ? homeData.categories
+    : cats
+        .map((c: any) => {
+          const matching = products.filter((i) => i.category === c.name);
+          const cover = matching.find((i) => i.stock > 0) || matching[0];
+          return {
+            id: c.id,
+            name: c.name,
+            image: cover?.image || "",
+            productCount: matching.length,
+            inStockCount: matching.filter((i) => i.stock > 0).length,
+          };
+        })
+        .sort(
+          (a: HomeCategory, b: HomeCategory) =>
+            b.productCount - a.productCount || a.name.localeCompare(b.name),
         );
-      })}
+  const formatCategoryLabel = (name: string) =>
+    /^[a-z]/.test(name) ? name[0].toUpperCase() + name.slice(1) : name;
+  const categoryList = (
+    <div className="catRail">
+      <button
+        type="button"
+        className="catArrow prev"
+        aria-label={tr("Previous categories", "আগের ক্যাটাগরি")}
+        onClick={() => scrollCategories(-1)}
+      >
+        <ChevronLeft size={16} />
+      </button>
+      <div className="categories" ref={catRailRef}>
+        {categoryItems.map((c) => {
+          const label = formatCategoryLabel(c.name);
+          return (
+            <a
+              key={c.id}
+              href={"#category/" + encodeURIComponent(c.name)}
+              title={label}
+            >
+              <div className="catThumb">
+                {c.image ? (
+                  <img src={c.image} alt={label} loading="lazy" />
+                ) : (
+                  <LayoutGrid size={22} />
+                )}
+              </div>
+              <div className="catInfo">
+                <span className="catName">{label}</span>
+                {c.productCount > 0 && (
+                  <small className="catCount">
+                    {c.productCount}{" "}
+                    {tr(c.productCount === 1 ? "item" : "items", "টি")}
+                  </small>
+                )}
+              </div>
+            </a>
+          );
+        })}
+      </div>
+      <button
+        type="button"
+        className="catArrow next"
+        aria-label={tr("Next categories", "পরের ক্যাটাগরি")}
+        onClick={() => scrollCategories(1)}
+      >
+        <ChevronRight size={16} />
+      </button>
     </div>
   );
   const home = (
     <div className="space-y-9">
-      <Showcase {...{promo,target,tr}}/>
+      <Showcase
+        {...{ promo, target, tr, quickLinks: homeData?.quickLinks }}
+      />
       <div className="benefits">
         {[
           [
@@ -392,7 +549,9 @@ export default function Store({
         </div>
         {categoryList}
       </section>
-      {section(tr("Hot deals", "বিশেষ অফার"), "offers", offers)}
+      {homeData?.sections
+        ? dynamicSection(homeData.sections.hotDeals)
+        : section(tr("Hot deals", "বিশেষ অফার"), "offers", offers)}
       <div className="grid md:grid-cols-2 gap-5">
         {promo.slice(1).map((a, j) => (
           <a
@@ -408,9 +567,15 @@ export default function Store({
           </a>
         ))}
       </div>
-      {section(tr("Featured products", "বিশেষ পণ্য"), "featured", featured)}
-      {section(tr("New arrivals", "নতুন পণ্য"), "new", fresh)}
-      {section(tr("Best sellers", "জনপ্রিয় পণ্য"), "best", best)}
+      {homeData?.sections
+        ? dynamicSection(homeData.sections.featured)
+        : section(tr("Featured products", "বিশেষ পণ্য"), "featured", featured)}
+      {homeData?.sections
+        ? dynamicSection(homeData.sections.newArrivals)
+        : section(tr("New arrivals", "নতুন পণ্য"), "new", fresh)}
+      {homeData?.sections
+        ? dynamicSection(homeData.sections.bestSellers)
+        : section(tr("Best sellers", "জনপ্রিয় পণ্য"), "best", best)}
     </div>
   );
   const links: Record<string, string> = {

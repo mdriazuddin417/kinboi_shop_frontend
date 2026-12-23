@@ -30,6 +30,14 @@ export async function api(action?: string, data: any = {}) {
   if (!r.ok) throw Error(v.message || "Please try again");
   return v;
 }
+export async function homeApi(limit = 5, section?: string) {
+  const qs = new URLSearchParams({ limit: String(limit) });
+  if (section) qs.set("section", section);
+  const r = await fetch(`/api/home?${qs.toString()}`, { cache: "no-store" });
+  const v = await r.json();
+  if (!r.ok) throw Error(v.message || "Could not load home screen");
+  return v;
+}
 export function Form({
   children,
   onSave,

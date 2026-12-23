@@ -17,7 +17,18 @@ export function matches(p: Product, f: Filters) {
     (!f.category || p.category === f.category) &&
     (!f.brand || p.brand === f.brand) &&
     (!f.visibility || p.active === (f.visibility === "Active")) &&
-    (!f.featured || !!p.featured === (f.featured === "Featured")) &&
+    (!f.featured ||
+      (f.featured === "Hot deal"
+        ? Boolean(p.hotDeal)
+        : f.featured === "Featured"
+          ? Boolean(p.featured)
+          : f.featured === "New arrival"
+            ? Boolean(p.newArrival)
+            : f.featured === "Best seller"
+              ? Boolean(p.bestSeller)
+              : f.featured === "Not featured"
+                ? !p.featured
+                : !p.hotDeal && !p.featured && !p.newArrival && !p.bestSeller)) &&
     (!f.stock ||
       (f.stock === "In stock"
         ? p.stock > 0
@@ -52,7 +63,11 @@ export function ProductFilters({
       ["In stock", "Low stock (1–5)", "Out of stock"],
     ],
     ["visibility", "All statuses", ["Active", "Hidden"]],
-    ["featured", "All placements", ["Featured", "Not featured"]],
+    [
+      "featured",
+      "All placements",
+      ["Hot deal", "Featured", "New arrival", "Best seller", "No placement"],
+    ],
   ];
   return (
     <section className="panel productFilters">
@@ -137,7 +152,10 @@ export function ProductDetails({
             <div>
               <small>
                 {p.id} · {p.active ? "Active" : "Hidden"}
+                {p.hotDeal ? " · Hot deal" : ""}
                 {p.featured ? " · Featured" : ""}
+                {p.newArrival ? " · New arrival" : ""}
+                {p.bestSeller ? " · Best seller" : ""}
               </small>
               <h2 id={id}>{p.name}</h2>
               <b>{money(p.price)}</b>{" "}

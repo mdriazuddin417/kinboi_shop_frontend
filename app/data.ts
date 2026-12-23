@@ -1,5 +1,5 @@
 import { cache } from "react";
-import type { Product } from "../shared";
+import type { HomePayload, Product } from "../shared";
 
 export const origin = new URL(process.env.SITE_URL || "http://127.0.0.1:3000")
   .origin;
@@ -25,9 +25,9 @@ const emptyCatalog = {
   version: 0,
 };
 
-export const publicCatalog = cache(async () => {
+function apiCandidates() {
   const configured = process.env.API_URL;
-  const candidates = [
+  return [
     configured,
     "http://127.0.0.1:5000",
     "http://127.0.0.1:4100",
@@ -35,8 +35,10 @@ export const publicCatalog = cache(async () => {
   ].filter((url, index, all): url is string =>
     Boolean(url) && all.indexOf(url) === index,
   );
+}
 
-  for (const baseUrl of candidates) {
+export const publicCatalog = cache(async () => {
+  for (const baseUrl of apiCandidates()) {
     try {
       const response = await fetch(`${baseUrl.replace(/\/$/, "")}/api`, {
         cache: "no-store",
@@ -57,4 +59,28 @@ export const publicCatalog = cache(async () => {
   }
 
   return emptyCatalog;
+});
+
+export const publicHome = cache(async (limit = 5): Promise<HomePayload | null> => {
+  for (const baseUrl of apiCandidates()) {
+    try {
+      const response = await fetch(
+        `${baseUrl.replace(/\/$/, "")}/api/home?limit=${encodeURIComponent(limit)}`,
+        {
+          cache: "no-store",
+          signal: AbortSignal.timeout(8000),
+        },
+      );
+      if (!response.ok) continue;
+
+      const data = await response.json();
+      if (data && data.sections && Array.isArray(data.banners)) {
+        return data as HomePayload;
+      }
+    } catch {
+      // Try the next API endpoint instead of crashing the storefront.
+    }
+  }
+
+  return null;
 });
