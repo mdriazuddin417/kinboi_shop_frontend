@@ -31,6 +31,8 @@ export function pageTitle(route: string, db: any, bn = false) {
     best: ["Best sellers", "জনপ্রিয় পণ্য"],
     featured: ["Featured products", "বিশেষ পণ্য"],
     wish: ["Wishlist", "পছন্দের তালিকা"],
+    compare: ["Compare gadgets", "গ্যাজেট তুলনা"],
+    finder: ["Gadget finder", "গ্যাজেট ফাইন্ডার"],
     support: ["Help & policies", "সহায়তা"],
     "return-policy": ["Return & Refund Policy", "রিটার্ন ও রিফান্ড নীতি"],
     track: ["Track order", "অর্ডার ট্র্যাক"],

@@ -6,11 +6,19 @@ export const metadata = {
   title: "Kinboi | Gadgets Bangladesh",
   description:
     "Shop audio, wearables, power and everyday tech with cash on delivery across Bangladesh.",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default" as const,
+    title: "Kinboi",
+  },
+  icons: {
+    apple: "/app-180.png",
+  },
 };
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body>
+      <body suppressHydrationWarning>
         <Script
           id="google-tag-src"
           src="https://www.googletagmanager.com/gtm.js?id=GTM-5FKHJL2P"

@@ -1,43 +1,55 @@
 "use client";
 import {
-    ArrowLeft,
-    ArrowRight,
-    ChevronLeft,
-    ChevronRight,
-    CirclePlay,
-    Globe,
-    Heart,
-    House,
-    LayoutDashboard,
-    LayoutGrid,
-    Menu,
-    MessageCircle,
-    Minus,
-    Moon,
-    Package,
-    PackageCheck,
-    Phone,
-    Plus,
-    RotateCcw,
-    Search,
-    ShieldCheck,
-    ShoppingBag,
-    ShoppingCart,
-    Sun,
-    Tag,
-    Truck,
-    UserRound,
-    Zap
+  ArrowLeft,
+  ArrowLeftRight,
+  ArrowRight,
+  BadgeCheck,
+  ChevronLeft,
+  ChevronRight,
+  CirclePlay,
+  Globe,
+  Heart,
+  House,
+  LayoutGrid,
+  MessageCircle,
+  Minus,
+  Moon,
+  Package,
+  PackageCheck,
+  Phone,
+  Plus,
+  RotateCcw,
+  Search,
+  ShieldCheck,
+  ShoppingBag,
+  ShoppingCart,
+  Sparkles,
+  Sun,
+  Tag,
+  Truck,
+  UserRound,
+  Zap
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { productPath } from "../seo";
 import type { HomeCategory, HomePayload, HomeProduct, HomeSection, Product } from "../shared";
 import Admin from "./admin";
+import { BackInStockAlert, BundleBox } from "./bundle-box";
 import { Catalog } from "./catalog";
+import { CompareBar, CompareView, MAX_COMPARE } from "./compare";
+import { DeliveryEstimate, RecentlyViewedStrip } from "./delivery-estimate";
+import { FinderStrip, GadgetFinder, type UseCaseKey } from "./gadget-finder";
 import BrandLoader from "./loader";
+import { trackMetaEvent } from "./meta-events";
 import { currentRoute, go, listenForNavigation, navigate, usePageTitle } from "./navigation";
 import { optionName, Selections } from "./options";
 import { OrderFlow } from "./orders";
+import {
+  CustomerPushButton,
+  OfflineIndicator,
+  PWAInstallButton,
+  ServiceWorkerRegister,
+} from "./pwa-install";
 import QuickSearch, { searchProducts } from "./quick-search";
 import { ReturnPolicy } from "./return-policy";
 import { Contacts, Showcase } from "./showcase";
@@ -60,6 +72,8 @@ export default function Store({
     [route, nav] = useState(initialRoute),
     [cart, setCart] = useState<Cart>({}),
     [wish, setWish] = useState<string[]>([]),
+    [compareIds, setCompareIds] = useState<string[]>([]),
+    [recentIds, setRecentIds] = useState<string[]>([]),
     [bn, lang] = useState(false),
     [q, search] = useState(""),
     [picked, setSelected] = useState(""),
@@ -75,6 +89,40 @@ export default function Store({
     document.documentElement.classList.toggle("night", night);
   }, [night]);
   usePageTitle(db, route, bn);
+  const lastTrackedRoute = useRef("");
+  useEffect(() => {
+    if (!db || route === lastTrackedRoute.current) return;
+    if (route.startsWith("admin")) return;
+    lastTrackedRoute.current = route;
+    const [rPage, ...rRest] = route.split("/");
+    const rParam = rRest.join("/");
+    trackMetaEvent("PageView");
+    if (rPage === "product") {
+      const item = (db.products || []).find(
+        (x: Product) => x.active && x.id === rParam,
+      );
+      if (item) {
+        setRecentIds((prev) => {
+          const next = [item.id, ...prev.filter((id) => id !== item.id)].slice(0, 10);
+          try {
+            localStorage.recentProducts = JSON.stringify(next);
+          } catch {}
+          return next;
+        });
+        trackMetaEvent("ViewContent", {
+          contentIds: [item.id],
+          contentName: item.name,
+          contentCategory: item.category,
+          value: item.price,
+          currency: "BDT",
+        });
+      }
+    } else if (rPage === "search" && rParam.trim()) {
+      trackMetaEvent("Search", { searchString: rParam.trim() });
+    } else if (rPage === "checkout") {
+      trackMetaEvent("InitiateCheckout");
+    }
+  }, [db, route]);
   
   const timer = useRef<any>(null);
   const catRailRef = useRef<HTMLDivElement>(null);
@@ -152,6 +200,23 @@ export default function Store({
       } catch {}
       nav(hash);
       search(hash.startsWith("search/") ? hash.slice(7) : "");
+      if (hash.startsWith("compare/") && hash.slice(8).trim()) {
+        const ids = Array.from(
+          new Set(
+            hash
+              .slice(8)
+              .split(",")
+              .map((id) => id.trim())
+              .filter(Boolean),
+          ),
+        ).slice(0, MAX_COMPARE);
+        if (ids.length) {
+          setCompareIds(ids);
+          try {
+            localStorage.compare = JSON.stringify(ids);
+          } catch {}
+        }
+      }
       amount(1);
       setGallery("");
       setSelected("");
@@ -165,6 +230,18 @@ export default function Store({
     try {
       setCart(JSON.parse(localStorage.cart || "{}"));
       setWish(JSON.parse(localStorage.wish || "[]"));
+      const storedRecent = JSON.parse(localStorage.recentProducts || "[]");
+      if (Array.isArray(storedRecent)) {
+        setRecentIds(
+          storedRecent.filter((x): x is string => typeof x === "string").slice(0, 10),
+        );
+      }
+      const storedCompare = JSON.parse(localStorage.compare || "[]");
+      if (Array.isArray(storedCompare) && !currentRoute().startsWith("compare/")) {
+        setCompareIds(
+          storedCompare.filter((x): x is string => typeof x === "string").slice(0, MAX_COMPARE),
+        );
+      }
       lang(localStorage.lang === "bn");
     } catch {}
     reload().catch(() =>
@@ -243,8 +320,80 @@ export default function Store({
       return;
     }
     saveCart({ ...cart, [key]: Math.max(0, (cart[key] || 0) + n) });
+    if (n > 0) {
+      trackMetaEvent("AddToCart", {
+        contentIds: [i.id],
+        contentName: i.name,
+        contentCategory: i.category,
+        value: i.price * n,
+        numItems: n,
+        currency: "BDT",
+      });
+    }
     if (checkout) go("checkout");
     else if (n > 0) notify(tr("Added to cart", "কার্টে যোগ হয়েছে"));
+  };
+  const compareProducts = compareIds
+    .map((id) => products.find((item) => item.id === id))
+    .filter((item): item is Product => Boolean(item));
+  const reviewStats: Record<string, { rating: number; count: number }> = {};
+  for (const r of db.reviews || []) {
+    if (!r?.approved || !r.product) continue;
+    const prev = reviewStats[r.product] || { rating: 0, count: 0 };
+    const count = prev.count + 1;
+    reviewStats[r.product] = {
+      rating: (prev.rating * prev.count + Number(r.rating || 0)) / count,
+      count,
+    };
+  }
+  const saveCompare = (ids: string[]) => {
+    const clean = Array.from(new Set(ids)).slice(0, MAX_COMPARE);
+    setCompareIds(clean);
+    try {
+      localStorage.compare = JSON.stringify(clean);
+    } catch {}
+  };
+  const syncCompareUrl = () => {
+    if (route.startsWith("compare/")) {
+      history.replaceState(history.state, "", "/#compare");
+      nav("compare");
+    }
+  };
+  const addCompare = (id: string) => {
+    if (compareIds.includes(id)) return;
+    if (compareProducts.length >= MAX_COMPARE) {
+      notify(
+        tr(
+          `You can compare up to ${MAX_COMPARE} gadgets at once`,
+          `একসাথে সর্বোচ্চ ${MAX_COMPARE}টি গ্যাজেট তুলনা করা যায়`,
+        ),
+      );
+      return;
+    }
+    const nextIds = [...compareProducts.map((item) => item.id), id];
+    saveCompare(nextIds);
+    notify(
+      tr(
+        `Added to compare (${nextIds.length}/${MAX_COMPARE})`,
+        `তুলনায় যোগ হয়েছে (${nextIds.length}/${MAX_COMPARE})`,
+      ),
+    );
+  };
+  const removeCompare = (id: string) => {
+    saveCompare(compareIds.filter((x) => x !== id));
+    syncCompareUrl();
+  };
+  const clearCompare = () => {
+    saveCompare([]);
+    syncCompareUrl();
+  };
+  const toggleCompare = (id: string) => {
+    if (compareIds.includes(id)) {
+      removeCompare(id);
+      notify(tr("Removed from compare", "তুলনা থেকে বাদ দেওয়া হয়েছে"));
+    } else {
+      addCompare(id);
+    }
   };
   const heart = (i: Product) => {
     const on = wish.includes(i.id);
@@ -256,6 +405,15 @@ export default function Store({
           const list = on ? wish.filter((x) => x !== i.id) : [...wish, i.id];
           setWish(list);
           localStorage.wish = JSON.stringify(list);
+          if (!on) {
+            trackMetaEvent("AddToWishlist", {
+              contentIds: [i.id],
+              contentName: i.name,
+              contentCategory: i.category,
+              value: i.price,
+              currency: "BDT",
+            });
+          }
         }}
       >
         <Heart size={19} fill={on ? "currentColor" : "none"} />
@@ -302,6 +460,28 @@ export default function Store({
           <a href={href}>
             <img src={i.image} alt={i.name} />
           </a>
+          <button
+            type="button"
+            className={"compareBtn " + (compareIds.includes(i.id) ? "active" : "")}
+            aria-pressed={compareIds.includes(i.id)}
+            aria-label={
+              compareIds.includes(i.id)
+                ? tr("Remove from compare", "তুলনা থেকে বাদ দিন")
+                : tr("Add to compare", "তুলনায় যোগ করুন")
+            }
+            title={
+              compareIds.includes(i.id)
+                ? tr("In compare list", "তুলনায় যুক্ত আছে")
+                : tr("Compare", "তুলনা করুন")
+            }
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              toggleCompare(i.id);
+            }}
+          >
+            <ArrowLeftRight size={14} />
+          </button>
         </div>
         <a className="title" title={i.name} href={href}>
           {i.name}
@@ -514,9 +694,7 @@ export default function Store({
   );
   const home = (
     <div className="space-y-9">
-      <Showcase
-        {...{ promo, target, tr, quickLinks: homeData?.quickLinks }}
-      />
+      <Showcase {...{ promo, target, tr }} />
       <div className="benefits">
         {[
           [
@@ -541,6 +719,16 @@ export default function Store({
           </div>
         ))}
       </div>
+      <FinderStrip
+        tr={tr}
+        onSelect={({ use, max }) => {
+          const qs = new URLSearchParams();
+          if (use) qs.set("use", use);
+          if (max) qs.set("max", String(max));
+          const qStr = qs.toString();
+          go(qStr ? "finder/" + qStr : "finder");
+        }}
+      />
       <section>
         <div className="row mb-5">
           <h2>{tr("Shop by category", "ক্যাটাগরি")}</h2>
@@ -577,6 +765,19 @@ export default function Store({
       {homeData?.sections
         ? dynamicSection(homeData.sections.bestSellers)
         : section(tr("Best sellers", "জনপ্রিয় পণ্য"), "best", best)}
+      <RecentlyViewedStrip
+        items={recentIds
+          .map((id) => products.find((item) => item.id === id))
+          .filter((item): item is Product => Boolean(item))
+          .slice(0, 8)}
+        onClear={() => {
+          setRecentIds([]);
+          try {
+            localStorage.removeItem("recentProducts");
+          } catch {}
+        }}
+        tr={tr}
+      />
     </div>
   );
   const links: Record<string, string> = {
@@ -615,6 +816,8 @@ export default function Store({
         grid={grid}
         bn={bn}
         initialSort={page === "best" ? "Best sellers" : "Newest"}
+        categories={(cats || []).map((c: any) => String(c.name || ""))}
+        showCategoryFilter={page !== "category"}
       />
     );
   }
@@ -823,9 +1026,50 @@ export default function Store({
               WhatsApp
             </a>
           </div>
+          <BackInStockAlert
+            product={p}
+            tr={tr}
+            onSubmitPhone={(phone) => {
+              trackMetaEvent("Lead", {
+                phone,
+                contentIds: [p.id],
+                contentName: p.name,
+              });
+              notify(
+                tr("Back-in-stock alert saved", "স্টক অ্যালার্ট সেভ হয়েছে"),
+              );
+            }}
+          />
           <div className="pdWish">
             {heart(p)}
+            <div className="flex items-center gap-3 flex-wrap">
+              <button
+                type="button"
+                className={
+                  "flex items-center gap-2 " +
+                  (compareIds.includes(p.id) ? "cmpTextActive" : "")
+                }
+                aria-pressed={compareIds.includes(p.id)}
+                onClick={() => toggleCompare(p.id)}
+              >
+                <ArrowLeftRight size={17} />
+                {compareIds.includes(p.id)
+                  ? tr("In compare", "তুলনায় আছে")
+                  : tr("Compare", "তুলনা করুন")}
+              </button>
+              {compareProducts.length >= 2 && (
+                <a className="link" href="#compare">
+                  {tr(`View compare (${compareProducts.length})`, `তুলনা দেখুন (${compareProducts.length})`)}
+                </a>
+              )}
+            </div>
           </div>
+          <DeliveryEstimate
+            insideFee={Number(s.inside ?? 80)}
+            outsideFee={Number(s.outside ?? 130)}
+            bn={bn}
+            tr={tr}
+          />
           <div className="pdTrust">
             <span>
               <PackageCheck />
@@ -920,6 +1164,43 @@ export default function Store({
             </details>
           )}
       </section>
+      <BundleBox
+        current={p}
+        products={products}
+        tr={tr}
+        onAddBundle={(items) => {
+          const next = { ...cart };
+          let added = 0;
+          let addedValue = 0;
+          const addedIds: string[] = [];
+          for (const it of items) {
+            const cur = next[it.id] || 0;
+            if (cur < Math.min(99, it.stock)) {
+              next[it.id] = cur + 1;
+              added += 1;
+              addedValue += it.price;
+              addedIds.push(it.id);
+            }
+          }
+          if (added > 0) {
+            saveCart(next);
+            trackMetaEvent("AddToCart", {
+              contentIds: addedIds,
+              value: addedValue,
+              numItems: added,
+              currency: "BDT",
+            });
+            notify(
+              tr(
+                `Added ${added} item(s) to cart`,
+                `${added}টি পণ্য কার্টে যোগ হয়েছে`,
+              ),
+            );
+          } else {
+            notify(tr("Stock limit reached", "স্টক সীমা অতিক্রম করেছে"));
+          }
+        }}
+      />
       <h2 className="relatedTitle">{tr("Related products", "সম্পর্কিত পণ্য")}</h2>
       {grid(
         products
@@ -931,6 +1212,20 @@ export default function Store({
           )
           .slice(0, 5),
       )}
+      <RecentlyViewedStrip
+        items={recentIds
+          .filter((id) => id !== p.id)
+          .map((id) => products.find((item) => item.id === id))
+          .filter((item): item is Product => Boolean(item))
+          .slice(0, 8)}
+        onClear={() => {
+          setRecentIds([]);
+          try {
+            localStorage.removeItem("recentProducts");
+          } catch {}
+        }}
+        tr={tr}
+      />
     </div>
   ) : (
     <a href="#all">Product unavailable. Browse products →</a>
@@ -968,14 +1263,14 @@ export default function Store({
             ? tr("Admin sign in", "অ্যাডমিন লগইন")
             : tr("Sign in", "লগইন")}
       </h1>
-      {page === "account" && (
+      {/* {page === "account" && (
         <div className="pb-5 border-b border-[var(--line)]">
           <a href="#admin" className="secondary w-full min-h-12">
             <LayoutDashboard size={18} aria-hidden="true" />
             {tr("Admin dashboard", "অ্যাডমিন ড্যাশবোর্ড")}
           </a>
         </div>
-      )}
+      )} */}
       <Form
         key={page}
         label={page === "register" ? "Create account" : "Sign in"}
@@ -989,24 +1284,32 @@ export default function Store({
         <Field name="phone" type="tel" />
         <Field name="password" type="password" />
       </Form>
-      <a className="link" href={page === "register" ? "#account" : "#register"}>
-        {page === "register" ? "Sign in" : "Create account"}
+      {page === "register" && (
+       
+        <div className="text-center text-sm text-[var(--text-muted)]">
+ <a className="link" href="#account">
+          Sign in
+        </a>
+        </div>
+      )}
+     { page !== "register" &&<div className="text-center text-sm text-[var(--text-muted)]">
+        <a className="link" href="#register">
+        Create account
       </a>
+      </div>}
     </div>
   );
+  const signOut = async () => {
+    await api("logout");
+    show(null);
+    await reload();
+    go("home");
+  };
   const account = u ? (
     <div className="space-y-5">
       <div className="row">
         <h1>{u.name}</h1>
-        <button
-          className="secondary"
-          onClick={async () => {
-            await api("logout");
-            show(null);
-            await reload();
-            go("home");
-          }}
-        >
+        <button className="secondary" onClick={signOut}>
           Sign out
         </button>
       </div>
@@ -1046,6 +1349,50 @@ export default function Store({
       </section>
     ) : Object.hasOwn(links, page) ? (
       catalog()
+    ) : page === "compare" ? (
+      <CompareView
+        products={products}
+        selected={compareProducts}
+        sales={db.sales || {}}
+        reviewStats={reviewStats}
+        onAdd={addCompare}
+        onRemove={removeCompare}
+        onClear={clearCompare}
+        onAddToCart={(item) => add(item, 1, false)}
+        onNavigate={navigate}
+        onNotify={notify}
+        tr={tr}
+      />
+    ) : page === "finder" ? (
+      (() => {
+        const qs = new URLSearchParams(param);
+        const rawUse = (qs.get("use") || "all") as UseCaseKey;
+        const rawMax = Number(qs.get("max") || 0);
+        return (
+          <GadgetFinder
+            key={route}
+            products={products}
+            sales={db.sales || {}}
+            initialUse={
+              [
+                "all",
+                "gaming",
+                "office",
+                "travel",
+                "home",
+                "audio",
+                "grooming",
+                "power",
+              ].includes(rawUse)
+                ? rawUse
+                : "all"
+            }
+            initialMax={Number.isFinite(rawMax) && rawMax > 0 ? rawMax : 0}
+            grid={grid}
+            tr={tr}
+          />
+        );
+      })()
     ) : page === "product" ? (
       detail
     ) : page === "cart" || page === "checkout" ? (
@@ -1053,6 +1400,35 @@ export default function Store({
         {...{ rows, step, add, u, s, tr, count }}
         checkout={page === "checkout"}
         done={(o: any) => {
+          trackMetaEvent("Purchase", {
+            orderId: o?.id,
+            value: Number(o?.total || 0),
+            currency: "BDT",
+            contentIds: Array.isArray(o?.items)
+              ? o.items.map((it: any) => String(it.id || "")).filter(Boolean)
+              : [],
+            numItems: Array.isArray(o?.items)
+              ? o.items.reduce((sum: number, it: any) => sum + Number(it.qty || 1), 0)
+              : undefined,
+            phone: o?.phone,
+            customerName: o?.name,
+            city: o?.zone,
+          });
+          fetch("/api/order-alert", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              orderId: o?.id,
+              customerName: o?.name,
+              phone: o?.phone,
+              address: o?.address,
+              total: Number(o?.total || 0),
+              zone: o?.zone,
+              itemCount: Array.isArray(o?.items)
+                ? o.items.reduce((sum: number, it: any) => sum + Number(it.qty || 1), 0)
+                : 1,
+            }),
+          }).catch(() => {});
           saveCart({});
           sessionStorage.removeItem("coupon");
           track(o);
@@ -1127,7 +1503,7 @@ export default function Store({
       </div>
     ) : page === "admin" ? (
       u?.admin ? (
-        <Admin {...{ db, reload, notify, online }} />
+        <Admin {...{ db, reload, notify, online, onSignOut: signOut }} />
       ) : u ? (
         account
       ) : (
@@ -1149,6 +1525,10 @@ export default function Store({
           label="Send message"
           onSave={async (v) => {
             await api("support", v);
+            trackMetaEvent("Lead", {
+              phone: v?.phone,
+              customerName: v?.name,
+            });
             notify("Message received");
           }}
         >
@@ -1187,7 +1567,8 @@ export default function Store({
                 · {s.contact}
               </a>
             </span>
-            <div className="flex gap-5">
+            <div className="flex gap-5 items-center">
+              <PWAInstallButton tr={tr} compact />
               <a href="#track">{tr("Track order", "অর্ডার ট্র্যাক")}</a>
               <button
                 onClick={() => {
@@ -1245,9 +1626,16 @@ export default function Store({
             <a href="#track" className="trackLink">
               <Package size={18} /> {tr("Track order", "ট্র্যাক")}
             </a>
-            <a href="#account" aria-label="Account">
+            <a
+              href={u?.admin ? "#admin" : "#account"}
+              aria-label={u?.admin ? "Admin panel" : "Account"}
+            >
               <UserRound />
               <span>{u ? u.name.split(" ")[0] : tr("Sign in", "লগইন")}</span>
+            </a>
+            <a href="#compare" aria-label={tr("Compare gadgets", "গ্যাজেট তুলনা")} title={tr("Compare gadgets", "গ্যাজেট তুলনা")}>
+              <ArrowLeftRight size={19} />
+              {!!compareProducts.length && <em>{compareProducts.length}</em>}
             </a>
             <a href="#wish" aria-label="Wishlist">
               <Heart />
@@ -1260,38 +1648,37 @@ export default function Store({
             </a>
           </div>
         </div>
-        <nav className="wrap shopnav">
-          <a className={page === "all" ? "current" : ""} href="#all">
-            <Menu size={17} />
-            {links.all}
-          </a>
-          {[
-            "Trimmers",
-            "Accessories",
-            "Earphones & Headphones",
-            "Power banks",
-          ].map((name, i) => (
-            <a
-              className={param === name ? "current" : ""}
-              key={name}
-              href={"#category/" + encodeURIComponent(name)}
-            >
-              {
-                [
-                  "Trimmer",
-                  "Accessories",
-                  "Earphones & Headphones",
-                  "Power Bank",
-                ][i]
-              }
-            </a>
-          ))}
-          <a href="#offers" className={page === "offers" ? "current" : ""}>
-            <Tag size={16} />
-            {links.offers}
-          </a>
-        </nav>
       </header>
+      <div className="shopnavBar print:hidden">
+        <nav className="wrap shopnav" aria-label={tr("Quick links", "দ্রুত লিংক")}>
+          {[
+            { path: "all", label: tr("All products", "সব পণ্য"), Icon: ShoppingBag },
+            { path: "offers", label: tr("Offers", "অফার"), Icon: Tag },
+            { path: "finder", label: tr("Gadget Finder", "গ্যাজেট ফাইন্ডার"), Icon: Sparkles },
+            { path: "new", label: tr("New arrivals", "নতুন পণ্য"), Icon: Zap },
+            { path: "best", label: tr("Best sellers", "জনপ্রিয়"), Icon: BadgeCheck },
+            { path: "track", label: tr("Track order", "অর্ডার ট্র্যাক"), Icon: Package },
+          ].map(({ path, label, Icon }) => {
+            const count = homeData?.quickLinks?.find((q) => q.key === path)?.count;
+            return (
+              <a
+                key={path}
+                href={"#" + path}
+                className={page === path ? "current" : ""}
+              >
+                <Icon size={15} />
+                {label}
+                {typeof count === "number" &&
+                  count > 0 &&
+                  path !== "track" &&
+                  path !== "finder" && (
+                    <span className="kbChipCount">{count}</span>
+                  )}
+              </a>
+            );
+          })}
+        </nav>
+      </div>
       <main className={"wrap page-" + page}>{content}</main>
       <nav aria-label="Mobile navigation" className="dock print:hidden">
         {[
@@ -1310,7 +1697,13 @@ export default function Store({
           return (
             <a
               key={k}
-              href={k === "cart" ? "/cart" : "#" + k}
+              href={
+                k === "cart"
+                  ? "/cart"
+                  : k === "account" && u?.admin
+                    ? "#admin"
+                    : "#" + k
+              }
               className={current ? "chosen" : ""}
               aria-current={current ? "page" : undefined}
               onClick={() => window.scrollTo(0, 0)}
@@ -1353,6 +1746,8 @@ export default function Store({
             <a href="#offers">Offers</a>
             <a href="#best">Best sellers</a>
             <a href="#new">New arrivals</a>
+            <a href="#compare">{tr("Compare gadgets", "গ্যাজেট তুলনা")}</a>
+            <a href="#finder">{tr("Gadget finder", "গ্যাজেট ফাইন্ডার")}</a>
           </div>
           <div>
             <b>Help</b>
@@ -1361,6 +1756,10 @@ export default function Store({
             <a href="#account">My account</a>
             <a href="#wish">Wishlist</a>
             <a href="/return-policy">Return policy</a>
+            <div className="flex flex-wrap gap-2 pt-2">
+              <PWAInstallButton tr={tr} />
+              <CustomerPushButton tr={tr} onNotify={notify} />
+            </div>
           </div>
           <div>
             <b>Contact</b>
@@ -1368,12 +1767,11 @@ export default function Store({
               <Phone size={16} />
               {s.contact}
             </a>
-            <a href="#support">Customer support</a>
             <p>Payment · Cash on delivery</p>
           </div>
         </div>
         <div className="wrap row legal">
-          <span>
+          <span suppressHydrationWarning>
             © {new Date().getFullYear()} {s.brand}.shop
           </span>
           <div className="flex gap-4">
@@ -1386,11 +1784,25 @@ export default function Store({
       {page !== "admin" && (
         <Contacts key={page} phone={s.contact} tr={tr}/>
       )}
+      {compareProducts.length > 0 &&
+        page !== "compare" &&
+        page !== "admin" &&
+        page !== "checkout" && (
+          <CompareBar
+            items={compareProducts}
+            onRemove={removeCompare}
+            onClear={clearCompare}
+            onCompare={() => go("compare")}
+            tr={tr}
+          />
+        )}
       {message && (
         <div role="status" className="toast">
           {message}
         </div>
       )}
+      <ServiceWorkerRegister />
+      <OfflineIndicator tr={tr} />
     </>
   );
 }

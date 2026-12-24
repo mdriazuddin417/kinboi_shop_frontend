@@ -13,6 +13,8 @@ const emptyCatalog = {
     subtitle: "Catalog temporarily unavailable",
     announcement: "",
     contact: "",
+    inside: 80,
+    outside: 130,
   },
   products: [] as Product[],
   categories: [],
@@ -25,7 +27,7 @@ const emptyCatalog = {
   version: 0,
 };
 
-function apiCandidates() {
+export function apiCandidates() {
   const configured = process.env.API_URL;
   return [
     configured,

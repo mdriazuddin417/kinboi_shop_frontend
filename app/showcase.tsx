@@ -1,29 +1,22 @@
-import { useRef, useState, useEffect } from "react";
 import {
+  ArrowRight,
   ChevronLeft,
   ChevronRight,
-  ArrowRight,
-  Phone,
-  MessageCircle,
   Headset,
+  MessageCircle,
+  Phone,
   X,
-  Tag,
-  Zap,
-  BadgeCheck,
-  ShoppingBag,
-  Package,
 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 type Translate = (a: string, b: string) => string;
 export function Showcase({
   promo,
   target,
   tr,
-  quickLinks,
 }: {
   promo: { id: string; image: string; title: string; caption: string }[];
   target: (id: string) => string;
   tr: Translate;
-  quickLinks?: { key: string; count: number }[];
 }) {
   const [slide, set] = useState(0),
     [paused, pause] = useState(false);
@@ -109,27 +102,6 @@ export function Showcase({
           ))}
         </div>
       </section>
-      <div className="kbShort">
-        {[
-          ["offers", tr("Offers", "অফার")],
-          ["new", tr("New arrivals", "নতুন পণ্য")],
-          ["best", tr("Best sellers", "জনপ্রিয়")],
-          ["all", tr("All products", "সব পণ্য")],
-          ["track", tr("Track order", "অর্ডার ট্র্যাক")],
-        ].map(([path, text], i) => {
-          const Icon = [Tag, Zap, BadgeCheck, ShoppingBag, Package][i];
-          const count = quickLinks?.find((q) => q.key === path)?.count;
-          return (
-            <a key={path} href={"#" + path}>
-              <Icon size={15} />
-              {text}
-              {typeof count === "number" && count > 0 && path !== "track" && (
-                <span className="kbChipCount">{count}</span>
-              )}
-            </a>
-          );
-        })}
-      </div>
     </div>
   );
 }
@@ -166,10 +138,10 @@ export function Contacts({ phone, tr }: { phone: string; tr: Translate }) {
       </button>
       {open && (
         <div onClick={() => set(false)}>
-          <a href="#support">
+          {/* <a href="#support">
             <span>{tr("Support", "সহায়তা")}</span>
             <Headset />
-          </a>
+          </a> */}
           <a
             href={"https://wa.me/88" + number}
             target="_blank"

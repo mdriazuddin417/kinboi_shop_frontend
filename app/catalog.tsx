@@ -11,10 +11,12 @@ const blank = {
   sort: "Newest",
   min: "",
   max: "",
-  brand: "",
+  category: "",
   stock: false,
   sale: false,
 };
+const formatCategoryLabel = (name: string) =>
+  /^[a-z]/.test(name) ? name[0].toUpperCase() + name.slice(1) : name;
 export function Catalog({
   title,
   items,
@@ -22,6 +24,8 @@ export function Catalog({
   bn,
   sales,
   initialSort,
+  categories = [],
+  showCategoryFilter = true,
 }: {
   title: string;
   items: Product[];
@@ -29,6 +33,8 @@ export function Catalog({
   bn: boolean;
   sales: Record<string, number>;
   initialSort: string;
+  categories?: string[];
+  showCategoryFilter?: boolean;
 }) {
   const initial = { ...blank, sort: initialSort };
   const [draft, write] = useState(initial),
@@ -36,20 +42,36 @@ export function Catalog({
     [open, toggle] = useState(false),
     [num, page] = useState(1);
   const tr = (a: string, b: string) => (bn ? b : a);
-  const brandName = (i: Product) => (i.brand || "").trim() || "Unbranded";
-  const brands = Array.from(
-    new Set(
-      items
-        .map((i) => (i.brand || "").trim())
-        .filter(Boolean),
-    ),
-  ).sort((a, b) => a.localeCompare(b));
-  const hasUnbranded = items.some((i) => !(i.brand || "").trim());
+  const categoryName = (i: Product) => (i.category || "").trim() || "Uncategorized";
+  const draftMatching = items.filter(
+    (i) =>
+      (!draft.min || i.price >= Number(draft.min)) &&
+      (!draft.max || i.price <= Number(draft.max)) &&
+      (!draft.stock || i.stock > 0) &&
+      (!draft.sale || i.original > i.price),
+  );
+  const countByCategory = new Map<string, number>();
+  for (const item of draftMatching) {
+    const key = categoryName(item);
+    countByCategory.set(key, (countByCategory.get(key) || 0) + 1);
+  }
+  const categoryOptions = Array.from(
+    new Set([
+      ...categories.map((c) => c.trim()).filter(Boolean),
+      ...items.map((i) => (i.category || "").trim()).filter(Boolean),
+    ]),
+  )
+    .map((name) => ({
+      name,
+      count: countByCategory.get(name) || 0,
+    }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  const hasUncategorized = items.some((i) => !(i.category || "").trim());
   const list = items.filter(
     (i) =>
       (!filter.min || i.price >= Number(filter.min)) &&
       (!filter.max || i.price <= Number(filter.max)) &&
-      (!filter.brand || brandName(i) === filter.brand) &&
+      (!filter.category || categoryName(i) === filter.category) &&
       (!filter.stock || i.stock > 0) &&
       (!filter.sale || i.original > i.price),
   );
@@ -144,25 +166,30 @@ export function Catalog({
             </div>
             {invalid && <p role="alert">Max must be at least Min.</p>}
           </fieldset>
-          <label>
-            {tr("Brand", "ব্র্যান্ড")}
-            <select
-              value={draft.brand}
-              onChange={(e) => write({ ...draft, brand: e.target.value })}
-            >
-              <option value="">{tr("All brands", "সব ব্র্যান্ড")}</option>
-              {brands.map((k) => (
-                <option key={k} value={k}>
-                  {k}
+          {showCategoryFilter && (
+            <label>
+              {tr("Category", "ক্যাটাগরি")}
+              <select
+                value={draft.category}
+                onChange={(e) => write({ ...draft, category: e.target.value })}
+              >
+                <option value="">
+                  {tr("All categories", "সব ক্যাটাগরি")} ({draftMatching.length})
                 </option>
-              ))}
-              {hasUnbranded && (
-                <option value="Unbranded">
-                  {tr("Unbranded", "ব্র্যান্ডবিহীন")}
-                </option>
-              )}
-            </select>
-          </label>
+                {categoryOptions.map(({ name, count }) => (
+                  <option key={name} value={name}>
+                    {formatCategoryLabel(name)} ({count})
+                  </option>
+                ))}
+                {hasUncategorized && (
+                  <option value="Uncategorized">
+                    {tr("Uncategorized", "অন্যান্য")} (
+                    {countByCategory.get("Uncategorized") || 0})
+                  </option>
+                )}
+              </select>
+            </label>
+          )}
           <label className="check">
             <input
               type="checkbox"

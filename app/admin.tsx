@@ -1,8 +1,12 @@
 import {
+    BarChart3,
+    BellRing,
     Calculator,
     Clock,
     Download,
     LayoutDashboard,
+    LogOut,
+    Megaphone,
     MessagesSquare,
     Package,
     PackageX,
@@ -16,13 +20,19 @@ import {
     Users,
     Wallet,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { transitions } from "../shared";
+import { AdminAlerts } from "./admin-alerts";
+import { AnalyticsAdmin } from "./analytics-admin";
 import { CompetitorResearch } from "./competitor-research";
 import { ConfirmAction } from "./confirm-action";
 import { CpsCalculatorModal } from "./cps-calculator";
+import { FaqsEditor } from "./faq-editor";
 import { ImportProducts } from "./import-products";
+import { MarketingAdmin } from "./marketing-admin";
 import { MediaEditor } from "./media-editor";
+import { AdminOrderTools } from "./order-tools";
+import { playOrderChime, showDeviceNotification } from "./pwa-install";
 import { CategoryPicker, ProductOptions } from "./options";
 import {
     ProductDetails,
@@ -39,6 +49,7 @@ const defaults: any = {
     description: "",
     details: "",
     variants: "",
+    faqs: [],
     price: 1,
     original: 0,
     stock: 0,
@@ -109,23 +120,36 @@ function download(rows: any[]) {
   link.click();
   URL.revokeObjectURL(link.href);
 }
-export default function Admin({ db, reload, notify, online }: any) {
+export default function Admin({ db, reload, notify, online, onSignOut }: any) {
   const [uploading, setUploading] = useState(false);
   const [togglingKey, setTogglingKey] = useState("");
   const [cpsProduct, setCpsProduct] = useState<any>(null);
   const [competitorProduct, setCompetitorProduct] = useState<any>(null);
   const [filters, changeFilters] = useState(allFilters);
+  const [liveAlertsEnabled, setLiveAlertsEnabled] = useState(true);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const seenOrderIds = useRef<Set<string> | null>(null);
   const [g, tab] = useState("overview"),
     [selected, edit] = useState<any>(null),
     [query, search] = useState(""),
     [filter, setFilter] = useState("");
+  useEffect(() => {
+    try {
+      const savedAlerts = localStorage.getItem("kinboiAdminAlerts");
+      const savedSound = localStorage.getItem("kinboiAdminSound");
+      if (savedAlerts === "0") setLiveAlertsEnabled(false);
+      if (savedSound === "0") setSoundEnabled(false);
+    } catch {}
+  }, []);
   useEffect(() => {
     const label =
       g === "users"
         ? "Customers"
         : g === "overview"
           ? "Admin dashboard"
-          : g[0].toUpperCase() + g.slice(1);
+          : g === "alerts"
+            ? "Alerts & PWA"
+            : g[0].toUpperCase() + g.slice(1);
     document.title =
       (selected?.name || selected?.id || "") +
       (selected ? " · " : "") +
@@ -136,6 +160,29 @@ export default function Admin({ db, reload, notify, online }: any) {
   }, [g, selected, db]);
   const orders: any[] = db.orders,
     low = db.products.filter((p: any) => p.stock <= 5);
+  useEffect(() => {
+    const currentIds = new Set(orders.map((o) => String(o.id)));
+    if (seenOrderIds.current === null) {
+      seenOrderIds.current = currentIds;
+      return;
+    }
+    const freshOrders = orders.filter(
+      (o) => !seenOrderIds.current!.has(String(o.id)) && o.status === "Pending",
+    );
+    seenOrderIds.current = currentIds;
+    if (freshOrders.length && liveAlertsEnabled) {
+      const latest = freshOrders[0];
+      const msgText = `${latest.name || "Customer"} · ${money(Number(latest.total || 0))} · ${latest.zone === "inside" ? "Inside Dhaka" : "Outside Dhaka"}`;
+      notify(`New order: ${latest.id} (${money(Number(latest.total || 0))})`);
+      if (soundEnabled) playOrderChime();
+      showDeviceNotification(
+        `New Order: ${latest.id}`,
+        msgText,
+        "/#admin",
+        true,
+      );
+    }
+  }, [orders, liveAlertsEnabled, soundEnabled]);
   const rows = (db[g] instanceof Array ? db[g] : []).filter(
     (x: any) =>
       (g !== "products" || matches(x, filters)) &&
@@ -188,6 +235,7 @@ export default function Admin({ db, reload, notify, online }: any) {
   }
   const tabs: any = {
     overview: LayoutDashboard,
+    analytics: BarChart3,
     orders: ShoppingBag,
     products: Package,
     imports: Download,
@@ -196,6 +244,8 @@ export default function Admin({ db, reload, notify, online }: any) {
     users: Users,
     reviews: Star,
     tickets: MessagesSquare,
+    marketing: Megaphone,
+    alerts: BellRing,
     settings: Settings,
   };
   return (
@@ -210,7 +260,15 @@ export default function Admin({ db, reload, notify, online }: any) {
               onClick={() => go(k)}
             >
               <Icon size={18} />
-              {k === "users" ? "Customers" : k === "imports" ? "Import products" : k}
+              {k === "users"
+                ? "Customers"
+                : k === "imports"
+                  ? "Import products"
+                  : k === "marketing"
+                    ? "Marketing & Feeds"
+                    : k === "alerts"
+                      ? "Alerts & PWA"
+                      : k}
               {k === "orders" && orders.some((o) => o.status === "Pending") && (
                 <span>
                   {orders.filter((o) => o.status === "Pending").length}
@@ -230,7 +288,11 @@ export default function Admin({ db, reload, notify, online }: any) {
                   ? "Store overview"
                   : g === "imports"
                     ? "Import products"
-                    : g}
+                    : g === "marketing"
+                      ? "Marketing & Feeds"
+                      : g === "alerts"
+                        ? "Alerts & PWA"
+                        : g}
             </h1>
             <small className={online ? "text-emerald-700" : "text-amber-700"}>
               {online ? "● Live · updates every 2s" : "Reconnecting…"}
@@ -253,10 +315,49 @@ export default function Admin({ db, reload, notify, online }: any) {
               <Store size={17} />
               View shop
             </a>
+            {onSignOut && (
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => onSignOut().catch((e: any) => notify(e.message))}
+              >
+                <LogOut size={16} />
+                Sign out
+              </button>
+            )}
           </div>
         </div>
         {g === "imports" ? (
           <ImportProducts reload={reload} notify={notify} />
+        ) : g === "marketing" ? (
+          <MarketingAdmin products={db.products || []} notify={notify} />
+        ) : g === "alerts" ? (
+          <AdminAlerts
+            notify={notify}
+            soundEnabled={soundEnabled}
+            onToggleSound={(on) => {
+              setSoundEnabled(on);
+              try {
+                localStorage.setItem("kinboiAdminSound", on ? "1" : "0");
+              } catch {}
+            }}
+            liveAlertsEnabled={liveAlertsEnabled}
+            onToggleLiveAlerts={(on) => {
+              setLiveAlertsEnabled(on);
+              try {
+                localStorage.setItem("kinboiAdminAlerts", on ? "1" : "0");
+              } catch {}
+            }}
+          />
+        ) : g === "analytics" ? (
+          <AnalyticsAdmin
+            orders={orders}
+            products={db.products || []}
+            onEditProduct={(p) => {
+              go("products");
+              edit(p);
+            }}
+          />
         ) : g === "overview" ? (
           <>
             <div className="metrics">
@@ -345,19 +446,28 @@ export default function Admin({ db, reload, notify, online }: any) {
               </button>
             )}
             {g === "orders" ? (
-              <Receipt
-                order={active}
-                admin
-                products={db.products}
-                update={async (status: string) => {
-                  try {
-                    edit(await api("status", { id: active.id, status }));
-                    await reload();
-                  } catch (e) {
-                    notify((e as Error).message);
-                  }
-                }}
-              />
+              <div className="space-y-4">
+                <Receipt
+                  order={active}
+                  admin
+                  products={db.products}
+                  update={async (status: string) => {
+                    try {
+                      edit(await api("status", { id: active.id, status }));
+                      await reload();
+                    } catch (e) {
+                      notify((e as Error).message);
+                    }
+                  }}
+                />
+                <AdminOrderTools
+                  order={active}
+                  allOrders={orders}
+                  storeBrand={db.settings.brand || "Kinboi"}
+                  storeContact={db.settings.contact || ""}
+                  notify={notify}
+                />
+              </div>
             ) : (
               <div className="panel max-w-2xl">
                 <Form
@@ -397,6 +507,33 @@ export default function Admin({ db, reload, notify, online }: any) {
                       data.featured = Boolean(values.featured);
                       data.newArrival = Boolean(values.newArrival);
                       data.bestSeller = Boolean(values.bestSeller);
+                      const rawFaqs = JSON.parse(values.faqs || "[]");
+                      const cleanedFaqs: { question: string; answer: string }[] = [];
+                      for (let i = 0; i < rawFaqs.length; i++) {
+                        const question = String(rawFaqs[i]?.question ?? "").trim();
+                        const answer = String(rawFaqs[i]?.answer ?? "").trim();
+                        if (!question && !answer) continue;
+                        if (!question || !answer) {
+                          throw new Error(
+                            `FAQ ${i + 1} needs both a question and an answer.`,
+                          );
+                        }
+                        if (question.length > 180) {
+                          throw new Error(
+                            `FAQ ${i + 1} question must be 180 characters or fewer.`,
+                          );
+                        }
+                        if (answer.length > 600) {
+                          throw new Error(
+                            `FAQ ${i + 1} answer must be 600 characters or fewer.`,
+                          );
+                        }
+                        cleanedFaqs.push({ question, answer });
+                      }
+                      if (cleanedFaqs.length > 8) {
+                        throw new Error("Add up to 8 FAQs per product.");
+                      }
+                      data.faqs = cleanedFaqs;
                     }
                     await mutate("save", {
                       createCategory:
@@ -483,6 +620,7 @@ export default function Admin({ db, reload, notify, online }: any) {
                         "newArrival",
                         "bestSeller",
                         "media",
+                        "faqs",
                       ].includes(k) ? null : typeof v === "boolean" ? (
                       <label key={k}>
                         <input type="checkbox" name={k} defaultChecked={v} />{" "}
@@ -522,6 +660,7 @@ export default function Admin({ db, reload, notify, online }: any) {
                       />
                     ),
                   )}
+                  {g === "products" && <FaqsEditor faqs={active.faqs} />}
                 </Form>
               </div>
             )}
