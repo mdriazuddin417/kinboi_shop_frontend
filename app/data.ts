@@ -9,6 +9,7 @@ export const indexable =
 const emptyCatalog = {
   settings: {
     name: "Kinboi Shop",
+    brand: "Kinboi",
     headline: "Welcome to Kinboi Shop",
     subtitle: "Catalog temporarily unavailable",
     announcement: "",

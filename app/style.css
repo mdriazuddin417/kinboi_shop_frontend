@@ -984,7 +984,7 @@ footer {
     margin-left: auto;
   }
   .inner + .shopnavBar,
-  .inner .top,
+  .inner:not(:has(+ .shopnavBar + :is(.page-privacy-policy, .page-terms-of-service, .page-return-policy))) .top,
   .inner .actions a:first-child,
   .actions a[href="#cart"] {
     display: none;

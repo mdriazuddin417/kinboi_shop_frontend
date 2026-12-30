@@ -35,6 +35,8 @@ export function pageTitle(route: string, db: any, bn = false) {
     finder: ["Gadget finder", "গ্যাজেট ফাইন্ডার"],
     support: ["Help & policies", "সহায়তা"],
     "return-policy": ["Return & Refund Policy", "রিটার্ন ও রিফান্ড নীতি"],
+    "privacy-policy": ["Privacy Policy", "গোপনীয়তা নীতি"],
+    "terms-of-service": ["Terms of Service", "সেবার শর্তাবলি"],
     track: ["Track order", "অর্ডার ট্র্যাক"],
     account: db.user ? ["My account", "আমার অ্যাকাউন্ট"] : ["Sign in", "লগইন"],
     register: ["Create account", "নিবন্ধন"],

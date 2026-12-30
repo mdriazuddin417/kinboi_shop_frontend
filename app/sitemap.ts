@@ -6,6 +6,8 @@ export default async function sitemap() {
   return [
     { url: origin + "/" },
     { url: origin + "/return-policy" },
+    { url: origin + "/privacy-policy" },
+    { url: origin + "/terms-of-service" },
     ...db.products
       .filter((p) => p.active)
       .map((p) => ({ url: origin + productPath(p) })),

@@ -262,8 +262,8 @@ export function ReturnPolicy({ settings, tr }: Props) {
               {tr("Defective or wrong items: ", "ত্রুটিপূর্ণ বা ভুল পণ্য: ")}
             </strong>
             {tr(
-              "For damaged, defective, or incorrectly delivered orders, please contact us right away (ideally with an unboxing photo or video) so we can resolve it promptly.",
-              "ক্ষতিগ্রস্ত, ত্রুটিপূর্ণ বা ভুল পণ্য পেলে দ্রুত আমাদের সাথে যোগাযোগ করুন (সম্ভব হলে আনবক্সিং ছবি বা ভিডিওসহ) যাতে দ্রুত সমাধান করা যায়।",
+              "Contact us on the day of delivery with your order ID and a continuous video showing the sealed parcel, label and full unboxing. We need to submit evidence to the supplier within 24 hours, even though our shop accepts eligible return requests for 7 days.",
+              "ডেলিভারির দিনই অর্ডার আইডি এবং সিল করা পার্সেল, লেবেল ও প্যাকেট খোলার একটানা ভিডিওসহ আমাদের জানান। আমাদের দোকানে যোগ্য পণ্যের রিটার্নের অনুরোধ ৭ দিন পর্যন্ত করা গেলেও সরবরাহকারীকে ২৪ ঘণ্টার মধ্যে প্রমাণ দিতে হয়।",
             )}
           </p>
         </div>

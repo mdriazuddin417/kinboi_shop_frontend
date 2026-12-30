@@ -65,8 +65,8 @@ function Faq({ s, tr }: { s: any; tr: Tr }) {
         "কীভাবে টাকা দেব? অগ্রিম লাগবে?",
       ),
       tr(
-        "Pay the total in cash to the courier when you receive your parcel. No advance payment is needed for this checkout.",
-        "পার্সেল পাওয়ার সময় কুরিয়ারকে মোট টাকা নগদ দিন। এখানে অগ্রিম দিতে হবে না।",
+        "This checkout takes no advance payment. Pay the courier in cash. If a delivery fee is needed in advance, we will discuss it with you before processing.",
+        "চেকআউটে অগ্রিম টাকা নেওয়া হয় না। কুরিয়ারকে নগদ দিন। অগ্রিম ডেলিভারি চার্জ প্রয়োজন হলে অর্ডার প্রক্রিয়া করার আগে আপনার সঙ্গে আলোচনা করব।",
       ),
     ],
     [
@@ -648,6 +648,22 @@ export function OrderFlow({
                 "পণ্য পেয়ে নগদ টাকা দিন",
               )}
             </small>
+          </div>
+          <div className="space-y-2 rounded-xl bg-[var(--soft)] p-3 text-sm leading-relaxed">
+            <div>
+              {tr(
+                "Check the parcel with the courier and record the full unboxing. Report damage or a wrong item immediately. If you refuse delivery, a delivery or return charge may apply.",
+                "কুরিয়ারের সামনে পার্সেল পরীক্ষা করুন এবং খোলার পুরো ভিডিও রাখুন। ক্ষতি বা ভুল পণ্য পেলে সঙ্গে সঙ্গে জানান। পার্সেল ফিরিয়ে দিলে ডেলিভারি বা ফেরত পাঠানোর চার্জ লাগতে পারে।",
+              )}
+            </div>
+            <div className="flex flex-wrap gap-x-4 gap-y-1">
+              <a href="/terms-of-service" target="_blank" rel="noopener" className="link">
+                {tr("Terms of Service", "সেবার শর্তাবলি")}
+              </a>
+              <a href="/privacy-policy" target="_blank" rel="noopener" className="link">
+                {tr("Privacy Policy", "গোপনীয়তা নীতি")}
+              </a>
+            </div>
           </div>
           {errorBox}
           <button

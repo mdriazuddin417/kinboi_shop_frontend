@@ -52,6 +52,7 @@ import {
 } from "./pwa-install";
 import QuickSearch, { searchProducts } from "./quick-search";
 import { ReturnPolicy } from "./return-policy";
+import { CustomerPolicy } from "./customer-policy";
 import { Contacts, Showcase } from "./showcase";
 import { api, Field, Form, homeApi, money, Receipt } from "./ui";
 type Cart = Record<string, number>;
@@ -1511,6 +1512,8 @@ export default function Store({
       )
     ) : page === "return-policy" ? (
       <ReturnPolicy settings={s} tr={tr} />
+    ) : page === "privacy-policy" || page === "terms-of-service" ? (
+      <CustomerPolicy page={page} settings={s} tr={tr} />
     ) : page === "support" ? (
       <div className="panel narrow space-y-5">
         <h2>Support</h2>
@@ -1541,8 +1544,18 @@ export default function Store({
         <a href="/return-policy" className="link">
           {tr("Read full return policy", "সম্পূর্ণ রিটার্ন নীতি দেখুন")}
         </a>
-        <h2>Privacy</h2>
-        <p>{s.privacy}</p>
+        <h2>{tr("Privacy and terms", "গোপনীয়তা ও শর্তাবলি")}</h2>
+        {s.privacy && !s.privacy.startsWith("This demo stores order and account details") && (
+          <p>{s.privacy}</p>
+        )}
+        <div className="flex flex-wrap gap-4">
+          <a href="/privacy-policy" className="link">
+            {tr("Privacy Policy", "গোপনীয়তা নীতি")}
+          </a>
+          <a href="/terms-of-service" className="link">
+            {tr("Terms of Service", "সেবার শর্তাবলি")}
+          </a>
+        </div>
       </div>
     ) : (
       account
@@ -1571,6 +1584,7 @@ export default function Store({
               <PWAInstallButton tr={tr} compact />
               <a href="#track">{tr("Track order", "অর্ডার ট্র্যাক")}</a>
               <button
+                aria-label={tr("Switch to Bangla", "ইংরেজিতে দেখুন")}
                 onClick={() => {
                   lang(!bn);
                   localStorage.lang = bn ? "en" : "bn";
@@ -1755,7 +1769,7 @@ export default function Store({
             <a href="/cart">Cart</a>
             <a href="#account">My account</a>
             <a href="#wish">Wishlist</a>
-            <a href="/return-policy">Return policy</a>
+            <a href="#support">{tr("Customer support", "গ্রাহক সহায়তা")}</a>
             <div className="flex flex-wrap gap-2 pt-2">
               <PWAInstallButton tr={tr} />
               <CustomerPushButton tr={tr} onNotify={notify} />
@@ -1774,9 +1788,10 @@ export default function Store({
           <span suppressHydrationWarning>
             © {new Date().getFullYear()} {s.brand}.shop
           </span>
-          <div className="flex gap-4">
-            <a href="/return-policy">Return policy</a>
-            <a href="#support">Privacy & returns</a>
+          <div className="flex flex-wrap gap-x-4 gap-y-2">
+            <a href="/return-policy">{tr("Return policy", "রিটার্ন নীতি")}</a>
+            <a href="/privacy-policy">{tr("Privacy Policy", "গোপনীয়তা নীতি")}</a>
+            <a href="/terms-of-service">{tr("Terms of Service", "সেবার শর্তাবলি")}</a>
             <a href="#admin">Admin</a>
           </div>
         </div>
