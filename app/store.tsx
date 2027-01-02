@@ -39,6 +39,7 @@ import { Catalog } from "./catalog";
 import { CompareBar, CompareView, MAX_COMPARE } from "./compare";
 import { DeliveryEstimate, RecentlyViewedStrip } from "./delivery-estimate";
 import { FinderStrip, GadgetFinder, type UseCaseKey } from "./gadget-finder";
+import { googleCart, googleItem, trackGoogleEvent, trackGooglePage } from "./google-analytics";
 import BrandLoader from "./loader";
 import { trackMetaEvent } from "./meta-events";
 import { currentRoute, go, listenForNavigation, navigate, usePageTitle } from "./navigation";
@@ -92,11 +93,15 @@ export default function Store({
   usePageTitle(db, route, bn);
   const lastTrackedRoute = useRef("");
   useEffect(() => {
-    if (!db || route === lastTrackedRoute.current) return;
-    if (route.startsWith("admin")) return;
+    if (!db || route === lastTrackedRoute.current || currentRoute() !== route) return;
     lastTrackedRoute.current = route;
     const [rPage, ...rRest] = route.split("/");
     const rParam = rRest.join("/");
+    const title = rPage === "search" ? "Search | Kinboi"
+      : rPage === "category" ? "Category | Kinboi"
+      : document.title;
+    trackGooglePage(route, title);
+    if (rPage === "admin") return;
     trackMetaEvent("PageView");
     if (rPage === "product") {
       const item = (db.products || []).find(
@@ -117,9 +122,11 @@ export default function Store({
           value: item.price,
           currency: "BDT",
         });
+        trackGoogleEvent("view_item", googleCart([googleItem(item)]));
       }
     } else if (rPage === "search" && rParam.trim()) {
       trackMetaEvent("Search", { searchString: rParam.trim() });
+      trackGoogleEvent("search");
     } else if (rPage === "checkout") {
       trackMetaEvent("InitiateCheckout");
     }
@@ -320,7 +327,15 @@ export default function Store({
       notify(tr("Stock limit reached", "স্টক সীমা অতিক্রম করেছে"));
       return;
     }
-    saveCart({ ...cart, [key]: Math.max(0, (cart[key] || 0) + n) });
+    const previous = cart[key] || 0;
+    const quantity = Math.max(0, previous + n);
+    saveCart({ ...cart, [key]: quantity });
+    if (quantity !== previous) {
+      trackGoogleEvent(
+        n > 0 ? "add_to_cart" : "remove_from_cart",
+        googleCart([googleItem({ ...i, variant }, Math.abs(quantity - previous))]),
+      );
+    }
     if (n > 0) {
       trackMetaEvent("AddToCart", {
         contentIds: [i.id],
@@ -407,6 +422,7 @@ export default function Store({
           setWish(list);
           localStorage.wish = JSON.stringify(list);
           if (!on) {
+            trackGoogleEvent("add_to_wishlist", googleCart([googleItem(i)]));
             trackMetaEvent("AddToWishlist", {
               contentIds: [i.id],
               contentName: i.name,
@@ -444,10 +460,18 @@ export default function Store({
         : Boolean(i.variants || i.options?.length);
     return { off, save, inStock, rating, reviewCount, soldCount, full, hasOptions };
   }
-  function card(i: HomeProduct | Product) {
+  function card(i: HomeProduct | Product, listId?: string) {
     const { off, save, inStock, rating, reviewCount, soldCount, full, hasOptions } =
       cardMeta(i);
     const href = productPath(full ?? (i as Product));
+    const select = () => {
+      if (listId) {
+        trackGoogleEvent("select_item", {
+          item_list_id: listId,
+          items: [googleItem(i)],
+        });
+      }
+    };
     return (
       <article
         className={"product " + (!inStock ? "empty-stock" : "")}
@@ -458,7 +482,7 @@ export default function Store({
           {!inStock && (
             <span className="sold">{tr("Out of stock", "স্টক শেষ")}</span>
           )}
-          <a href={href}>
+          <a href={href} onClick={select}>
             <img src={i.image} alt={i.name} />
           </a>
           <button
@@ -484,7 +508,7 @@ export default function Store({
             <ArrowLeftRight size={14} />
           </button>
         </div>
-        <a className="title" title={i.name} href={href}>
+        <a className="title" title={i.name} href={href} onClick={select}>
           {i.name}
         </a>
         {i.brand?.trim() && (
@@ -515,6 +539,7 @@ export default function Store({
           <button
             className="primary buy"
             onClick={() => {
+              select();
               if (hasOptions || !full) navigate(href);
               else add(full, 1, true);
             }}
@@ -523,16 +548,16 @@ export default function Store({
             অর্ডার করুন
           </button>
         ) : (
-          <a className="secondary buy" href={href}>
+          <a className="secondary buy" href={href} onClick={select}>
             {tr("View details", "বিস্তারিত")}
           </a>
         )}
       </article>
     );
   }
-  const grid = (list: (HomeProduct | Product)[]) =>
+  const grid = (list: (HomeProduct | Product)[], listId?: string) =>
     list.length ? (
-      <div className="products">{list.map(card)}</div>
+      <div className="products">{list.map((item) => card(item, listId))}</div>
     ) : (
       <div className="panel text-center">
         No products here yet.{" "}
@@ -814,7 +839,8 @@ export default function Store({
         items={list}
         sales={db.sales}
         title={links[page]}
-        grid={grid}
+        grid={(visible) => grid(visible, page)}
+        analyticsListId={page}
         bn={bn}
         initialSort={page === "best" ? "Best sellers" : "Newest"}
         categories={(cats || []).map((c: any) => String(c.name || ""))}
@@ -1174,6 +1200,7 @@ export default function Store({
           let added = 0;
           let addedValue = 0;
           const addedIds: string[] = [];
+          const addedItems: ReturnType<typeof googleItem>[] = [];
           for (const it of items) {
             const cur = next[it.id] || 0;
             if (cur < Math.min(99, it.stock)) {
@@ -1181,10 +1208,12 @@ export default function Store({
               added += 1;
               addedValue += it.price;
               addedIds.push(it.id);
+              addedItems.push(googleItem(it));
             }
           }
           if (added > 0) {
             saveCart(next);
+            trackGoogleEvent("add_to_cart", googleCart(addedItems));
             trackMetaEvent("AddToCart", {
               contentIds: addedIds,
               value: addedValue,
@@ -1528,6 +1557,7 @@ export default function Store({
           label="Send message"
           onSave={async (v) => {
             await api("support", v);
+            trackGoogleEvent("generate_lead");
             trackMetaEvent("Lead", {
               phone: v?.phone,
               customerName: v?.name,

@@ -13,6 +13,7 @@ import { api, money } from "./ui";
 import { productPath } from "../seo";
 import { LocationPicker, detect, voiceFields, digits } from "./place";
 import type { Product } from "../shared";
+import { googleCart, googleCheckoutContext, googleItem, trackGoogleEvent } from "./google-analytics";
 type Row = Product & { key: string; qty: number; variant?: string };
 type Tr = (en: string, bn: string) => string;
 function Faq({ s, tr }: { s: any; tr: Tr }) {
@@ -241,6 +242,25 @@ export function OrderFlow({
     };
   }, [key]);
   const q = quote?.key === key ? quote : null;
+  const lastFunnelEvent = useRef("");
+  function analyticsCart(quotation: NonNullable<typeof q>) {
+    const discountRatio = quotation.subtotal ? quotation.discount / quotation.subtotal : 0;
+    const items = rows.map((row) => {
+      const item = googleItem(row, row.qty);
+      const discount = Math.round(item.price * discountRatio * 100) / 100;
+      return { ...item, price: Math.round((item.price - discount) * 100) / 100, discount };
+    });
+    return googleCart(items, {
+      value: quotation.subtotal - quotation.discount,
+      ...(quotation.code ? { coupon: quotation.code.slice(0, 100) } : {}),
+    });
+  }
+  useEffect(() => {
+    const event = checkout ? "begin_checkout" : "view_cart";
+    if (!q || !count || event === lastFunnelEvent.current) return;
+    lastFunnelEvent.current = event;
+    trackGoogleEvent(event, analyticsCart(q));
+  }, [checkout, count, q]);
   const total = q ? money(q.total - (checkout ? 0 : q.shipping)) : "…";
   function voice() {
     if (listening) {
@@ -459,6 +479,11 @@ export function OrderFlow({
             warn("");
             const note = new FormData(e.currentTarget).get("note");
             try {
+              trackGoogleEvent("add_payment_info", {
+                ...analyticsCart(q),
+                payment_type: "Cash on delivery",
+              });
+              const ga4 = await googleCheckoutContext();
               done(
                 await api("checkout", {
                   name,
@@ -472,6 +497,7 @@ export function OrderFlow({
                   pin,
                   district: district ?? area.district,
                   thana: thana ?? area.thana,
+                  ga4,
                 }),
               );
             } catch (e) {

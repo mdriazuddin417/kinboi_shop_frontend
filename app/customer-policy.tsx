@@ -42,8 +42,12 @@ function privacySections(tr: Translate) {
     [
       tr("Analytics and advertising", "বিশ্লেষণ ও বিজ্ঞাপন"),
       tr(
-        "We use Google Tag Manager to manage website tags. When enabled, Meta Pixel and the Conversions API help us measure ads. Meta may receive page URLs, searches, product and cart activity, order IDs and values, support form submission events, IP addresses, browser details and cookie identifiers.",
-        "ওয়েবসাইটের ট্যাগ পরিচালনায় আমরা Google Tag Manager ব্যবহার করি। চালু থাকলে Meta Pixel ও Conversions API দিয়ে বিজ্ঞাপনের ফলাফল পরিমাপ করি। Meta পেজের লিংক, অনুসন্ধান, দেখা বা কার্টে রাখা পণ্য, অর্ডার আইডি ও মূল্য, সাপোর্ট ফর্ম জমা দেওয়ার ঘটনা, আইপি ঠিকানা, ব্রাউজারের তথ্য ও কুকি শনাক্তকারী পেতে পারে।",
+        "Google Analytics helps us understand how shoppers use our store. It may receive page views, product and cart activity, order IDs and amounts, and browser and session identifiers.",
+        "ক্রেতারা কীভাবে আমাদের স্টোর ব্যবহার করেন, তা বুঝতে আমরা Google Analytics ব্যবহার করি। এটি পেজ ভিউ, পণ্য ও কার্টের কার্যকলাপ, অর্ডার আইডি ও মূল্য এবং ব্রাউজার ও সেশনের শনাক্তকারী পেতে পারে।",
+      ),
+      tr(
+        "When enabled, Meta Pixel and the Conversions API help us measure ads. Meta may receive page URLs, searches, product and cart activity, order IDs and values, support form submission events, IP addresses, browser details and cookie identifiers.",
+        "চালু থাকলে Meta Pixel ও Conversions API দিয়ে বিজ্ঞাপনের ফলাফল পরিমাপ করি। Meta পেজের লিংক, অনুসন্ধান, দেখা বা কার্টে রাখা পণ্য, অর্ডার আইডি ও মূল্য, সাপোর্ট ফর্ম জমা দেওয়ার ঘটনা, আইপি ঠিকানা, ব্রাউজারের তথ্য ও কুকি শনাক্তকারী পেতে পারে।",
       ),
       tr(
         "To match activity to an account, our servers may also send Meta hashed versions of your name, phone number, district and account ID. Hashing transforms these values into codes that Meta can compare with its records. Blocking cookies alone does not stop server-side events.",

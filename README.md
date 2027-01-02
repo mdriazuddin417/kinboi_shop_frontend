@@ -15,3 +15,17 @@ Voice entry uses browser speech recognition and may send audio to the browser pr
 ## Delivery pin and tracking
 
 Select a point by tapping the map, dragging the map, using the arrow keys or using GPS. Confirm with Use this place. The address remains editable. Remove location detaches the coordinates without deleting the written address. Confirming checkout stores the optional pin on the order. Customers with the order ID and phone number and authorized staff can view the pin on Google Maps. Existing orders without coordinates remain available. Deploy the matching API version first so it retains the new field.
+
+## Google Analytics 4
+
+The storefront uses the existing GA4 destination `G-RX62F2B12V` through the Google tag. It counts storefront page views, catalog interactions, cart changes, checkout steps and successful support submissions. The backend publishes purchases and refunds.
+
+| Build variable | Value |
+| --- | --- |
+| `NEXT_PUBLIC_GA4_MEASUREMENT_ID` | Production web stream ID. Defaults to `G-RX62F2B12V`. Set an empty value to disable production GA4. |
+| `NEXT_PUBLIC_GA4_PRODUCTION_HOSTS` | Comma-separated production hostnames. Defaults to `kinboi.shop,www.kinboi.shop`. |
+| `NEXT_PUBLIC_GA4_DEBUG_MEASUREMENT_ID` | The Kinboi Dev stream ID `G-27NVLBSYKD`. Match the backend's `GA4_DEBUG_MEASUREMENT_ID`. Leave empty to disable local or preview collection. |
+
+Set public variables before building. Point preview and local checkouts at a test API and database. In GA4, turn off enhanced history-change page views for both web streams because the storefront sends its own `page_view` events. Review user-provided data collection and turn it off for this setup. Check the test property’s **Admin → DebugView** for `debug_mode` and `app_environment`. Go through product, cart and checkout once and match the purchase to the saved order ID. Cancel that test order to verify the refund. Check ordinary production visits in Realtime after deployment. [GA4 DebugView](https://support.google.com/analytics/answer/7201382)
+
+In the GA4 property, an Administrator can add each Google account under **Admin → Property access management**. Use Viewer for testers who only inspect events and Editor for developers who manage stream or data filter settings. Grant access to the test property by default. [GA4 user access](https://support.google.com/analytics/answer/9305788)

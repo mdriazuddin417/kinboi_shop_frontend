@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -7,6 +7,7 @@ import {
   SearchX,
 } from "lucide-react";
 import type { Product } from "../shared";
+import { googleItem, trackGoogleEvent } from "./google-analytics";
 const blank = {
   sort: "Newest",
   min: "",
@@ -26,6 +27,7 @@ export function Catalog({
   initialSort,
   categories = [],
   showCategoryFilter = true,
+  analyticsListId,
 }: {
   title: string;
   items: Product[];
@@ -35,6 +37,7 @@ export function Catalog({
   initialSort: string;
   categories?: string[];
   showCategoryFilter?: boolean;
+  analyticsListId: string;
 }) {
   const initial = { ...blank, sort: initialSort };
   const [draft, write] = useState(initial),
@@ -88,6 +91,22 @@ export function Catalog({
   const pages = Math.ceil(list.length / 24),
     current = Math.min(num, pages || 1),
     start = (current - 1) * 24;
+  const visible = list.slice(start, start + 24);
+  const impression = visible.map((item) => item.id).join(",");
+  const lastImpression = useRef("");
+  useEffect(() => {
+    if (!impression || impression === lastImpression.current) return;
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      lastImpression.current = impression;
+      trackGoogleEvent("view_item_list", {
+        item_list_id: analyticsListId,
+        items: visible.map((item, index) => ({ ...googleItem(item), index: start + index })),
+      });
+    });
+    return () => { active = false; };
+  }, [analyticsListId, impression, start]);
   function goto(i: number) {
     page(i);
     window.scrollTo(0, 0);
@@ -215,7 +234,7 @@ export function Catalog({
         </form>
         <div className="min-w-0">
           {list.length ? (
-            grid(list.slice(start, start + 24))
+            grid(visible)
           ) : (
             <div className="panel text-center space-y-4">
               <SearchX className="mx-auto" />
