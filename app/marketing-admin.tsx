@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { Product } from "../shared";
+import { FacebookPageAdmin } from "./facebook-page-admin";
 import {
   getMetaConfig,
   getMetaEventLog,
@@ -278,6 +279,8 @@ export function MarketingAdmin({
           </details>
         </div>
       </section>
+
+      <FacebookPageAdmin products={products} notify={notify} />
 
       <section className="panel space-y-5">
         <div className="row flex-wrap gap-3">
